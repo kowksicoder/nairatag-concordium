@@ -1,0 +1,21 @@
+{
+  "name": "NairaTag • Agent Identity",
+  "short_name": "NairaTag",
+  "description": "Human-readable identity and agent discovery.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0A0B0E",
+  "theme_color": "#0A0B0E",
+  "icons": [
+    {
+      "src": "/nairatag-logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/nairatag-logo.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}

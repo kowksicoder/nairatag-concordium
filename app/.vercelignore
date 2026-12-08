@@ -1,0 +1,11 @@
+node_modules
+.env
+.env.*
+.git
+contracts
+lib
+scripts
+test
+dist
+.arc-studio
+bun.lock

@@ -1,0 +1,174 @@
+import {
+  AccountAddress,
+  CcdAmount,
+  ConcordiumGRPCWebClient,
+  TransactionHash,
+} from '@concordium/web-sdk';
+import { Transaction } from '@concordium/web-sdk/transactions';
+import * as PLT from '@concordium/web-sdk/plt';
+import { CONCORDIUM_TESTNET } from './concordiumAgentRegistry.js';
+import { normalizeConcordiumTag, resolveConcordiumTag } from './concordiumTagResolver.js';
+
+const TESTNET_GRPC_HOST = 'https://grpc.testnet.concordium.com';
+const TESTNET_GRPC_PORT = 20000;
+const USDT_PLT_TOKEN_ID = String(import.meta.env.VITE_CONCORDIUM_USDT_PLT_TOKEN_ID || '').trim();
+
+export const CONCORDIUM_SEND_ASSETS = Object.freeze([
+  { id: 'CCD', label: 'CCD', decimals: 6, enabled: true },
+  {
+    id: 'USDT',
+    label: 'USDT',
+    decimals: null,
+    enabled: Boolean(USDT_PLT_TOKEN_ID),
+    tokenId: USDT_PLT_TOKEN_ID || null,
+  },
+]);
+
+function amountText(value) {
+  const amount = String(value ?? '').trim();
+  if (!/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(amount) || Number(amount) <= 0) {
+    throw new Error('Enter an amount greater than zero with up to 6 decimal places.');
+  }
+  return amount;
+}
+
+async function readApiResult(response) {
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || body.message || `Sponsor service failed (${response.status}).`);
+  return body;
+}
+
+function matchesTransferPayload(payload, { asset, amount, recipient }) {
+  if (asset === 'CCD') {
+    try {
+      const expectedMicroCcd = CcdAmount.fromCcd(amount).microCcdAmount.toString();
+      return payload?.type === 'transfer'
+        && payload.toAddress === recipient
+        && String(payload.amount) === expectedMicroCcd;
+    } catch {
+      return false;
+    }
+  }
+
+  if (asset !== 'USDT' || !USDT_PLT_TOKEN_ID || payload?.type !== 'tokenUpdate'
+    || String(payload.tokenId || '') !== USDT_PLT_TOKEN_ID) return false;
+
+  try {
+    const operations = PLT.Cbor.decode(PLT.Cbor.fromHexString(String(payload.operations || '')));
+    if (!Array.isArray(operations) || operations.length !== 1) return false;
+    const transfer = operations[0]?.transfer;
+    const encodedAmount = transfer?.amount;
+    const decimals = Number(encodedAmount?.decimals);
+    if (transfer?.recipient?.address !== recipient || !Number.isInteger(decimals) || decimals < 0 || decimals > 255) {
+      return false;
+    }
+    const expectedAmount = PLT.TokenAmount.fromDecimal(amount, decimals);
+    return String(encodedAmount.value) === expectedAmount.value.toString();
+  } catch {
+    return false;
+  }
+}
+
+/** Resolve a tag on-chain, request a sponsor signature, and let the wallet approve once. */
+export async function sendConcordiumTagPayment({ session, senderTag, tag, amount, asset = 'CCD', onWalletApprovalRequired }) {
+  if (!session?.connection || !session.account) {
+    throw new Error('Connect your Concordium Testnet wallet first.');
+  }
+  if (String(session.genesisHash || '').toLowerCase() !== CONCORDIUM_TESTNET.genesisHash) {
+    throw new Error('Switch the Concordium Wallet to Concordium Testnet, then reconnect.');
+  }
+
+  const cleanSenderTag = normalizeConcordiumTag(senderTag);
+  const cleanTag = normalizeConcordiumTag(tag);
+  const cleanAmount = amountText(amount);
+  const selectedAsset = CONCORDIUM_SEND_ASSETS.find((candidate) => candidate.id === asset);
+  if (!selectedAsset) throw new Error('Select a supported Concordium asset.');
+  if (!selectedAsset.enabled) {
+    throw new Error('USDT is not enabled on this Concordium Testnet deployment. Configure the verified USDT PLT ID first.');
+  }
+
+  const sender = AccountAddress.toBase58(AccountAddress.fromBase58(session.account));
+  const resolvedSender = await resolveConcordiumTag(cleanSenderTag);
+  if (!resolvedSender?.accountAddress || AccountAddress.toBase58(AccountAddress.fromBase58(resolvedSender.accountAddress)) !== sender) {
+    throw new Error(`Your tag ₦${cleanSenderTag.toUpperCase()} is not linked to this Concordium wallet.`);
+  }
+  const resolved = await resolveConcordiumTag(cleanTag);
+  if (!resolved?.accountAddress) throw new Error(`₦${cleanTag.toUpperCase()} is not linked to a Concordium Testnet account.`);
+  const recipient = AccountAddress.toBase58(AccountAddress.fromBase58(resolved.accountAddress));
+  if (sender === recipient) throw new Error('You cannot send to the same Concordium account.');
+
+  const response = await fetch('/api/concordium/sponsored-transaction', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    cache: 'no-store',
+    body: JSON.stringify({ sender, senderTag: cleanSenderTag, tag: cleanTag, asset, amount: cleanAmount }),
+  });
+  const result = await readApiResult(response);
+  if (
+    result.operation !== 'transfer' ||
+    result.network !== 'testnet' ||
+    String(result.genesisHash || '').toLowerCase() !== CONCORDIUM_TESTNET.genesisHash.toLowerCase() ||
+    result.sender !== sender ||
+    result.senderTag !== cleanSenderTag ||
+    result.recipient !== recipient ||
+    result.tag !== cleanTag ||
+    result.asset !== asset ||
+    result.amount !== cleanAmount ||
+    !result.sponsoredTransaction
+  ) {
+    throw new Error('The sponsor service returned a transaction that does not match this payment.');
+  }
+
+  const sponsoredTransaction = Transaction.signableFromJSON(result.sponsoredTransaction);
+  if (sponsoredTransaction.version !== 1 || !sponsoredTransaction.signatures?.sponsor) {
+    throw new Error('The sponsor service did not return a valid sponsored transaction.');
+  }
+
+  const signed = Transaction.toJSON(sponsoredTransaction);
+  const expiry = Number(signed.header?.expiry);
+  const now = Math.floor(Date.now() / 1000);
+  if (!Number.isSafeInteger(expiry) || expiry <= now || expiry > now + 6 * 60
+    || !matchesTransferPayload(signed.payload, { asset, amount: cleanAmount, recipient })) {
+    throw new Error('The sponsored transaction is expired or its on-chain transfer does not match your payment.');
+  }
+
+  const signedSender = AccountAddress.toBase58(sponsoredTransaction.header.sender);
+  let signedSponsor;
+  try {
+    signedSponsor = AccountAddress.toBase58(AccountAddress.fromBase58(result.sponsor));
+  } catch {
+    throw new Error('The sponsor service returned an invalid Concordium sponsor account.');
+  }
+  if (signedSender !== sender
+    || AccountAddress.toBase58(sponsoredTransaction.header.sponsor?.account) !== signedSponsor
+    || signedSponsor === sender) {
+    throw new Error('The sponsored transaction sender or sponsor does not match this request.');
+  }
+
+  const grpc = new ConcordiumGRPCWebClient(TESTNET_GRPC_HOST, TESTNET_GRPC_PORT);
+  const sponsorInfo = await grpc.getAccountInfo(AccountAddress.fromBase58(signedSponsor));
+  if (!await Transaction.verifySignature(sponsoredTransaction, sponsoredTransaction.signatures.sponsor, sponsorInfo)) {
+    throw new Error('The Concordium sponsor signature could not be verified.');
+  }
+
+  onWalletApprovalRequired?.();
+  // The Concordium wallet displays the transfer and asks the user to authorize it.
+  const transactionHash = await session.connection.signAndSendSponsoredTransaction(
+    AccountAddress.fromBase58(sender),
+    sponsoredTransaction,
+  );
+  const cleanHash = TransactionHash.toHexString(TransactionHash.fromHexString(transactionHash));
+
+  return {
+    transactionHash: cleanHash,
+    explorerUrl: `${CONCORDIUM_TESTNET.explorer}/transaction/${encodeURIComponent(cleanHash)}`,
+    network: 'Concordium Testnet',
+    sender,
+    recipient,
+    tag: `₦${cleanTag.toUpperCase()}`,
+    amount: cleanAmount,
+    asset,
+    sponsor: result.sponsor,
+    sponsored: true,
+  };
+}

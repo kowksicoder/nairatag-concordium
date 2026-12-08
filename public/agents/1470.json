@@ -1,0 +1,81 @@
+{
+  "name": "NairaTag",
+  "description": "NairaTag is an African-first digital identity and agent discovery platform. This is the native Concordium Testnet identity for the NairaTag mother agent. It anchors NairaTag’s public capabilities to its Concordium account so people, wallets, developers, and agents can discover the service. The identity record does not grant additional permissions or authorize agent actions.",
+  "url": "https://concordium.nairatag.ng/agents/1470.json",
+  "version": "1.0.0",
+  "defaultInputModes": [
+    "text/markdown",
+    "application/json"
+  ],
+  "defaultOutputModes": [
+    "text/markdown",
+    "application/json"
+  ],
+  "authentication": {
+    "schemes": []
+  },
+  "skills": [
+    {
+      "id": "nairatag-identity",
+      "name": "NairaTag identity",
+      "description": "Provides a human-readable identity and profile layer for NairaTag agents.",
+      "tags": [
+        "identity",
+        "agent profile",
+        "Concordium"
+      ]
+    },
+    {
+      "id": "agent-discovery",
+      "name": "Agent discovery",
+      "description": "Helps people and software discover NairaTag agents and public capabilities.",
+      "tags": [
+        "discovery",
+        "directory",
+        "agents"
+      ]
+    }
+  ],
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "extensions": [
+      {
+        "uri": "https://docs.concordium.com/a2a-extensions/concordium-badge/v1",
+        "description": "Verified by Concordium badge — on-chain agent identity in a CIS-8004 registry",
+        "required": false,
+        "params": {
+          "tokenAddress": "ccd:4221332d34e1694168c2a0c0b3fd0f27/cis-2:JyP9XUNvw8NAUcf2Twrh5",
+          "owner": {
+            "account": "ccd:4221332d34e1694168c2a0c0b3fd0f27:4WBJM9RyoYQiwtjB1YxdqJAF1SMVyUao7KjA6fMbQKAUKarpkk"
+          },
+          "agentWallet": "ccd:4221332d34e1694168c2a0c0b3fd0f27:4WBJM9RyoYQiwtjB1YxdqJAF1SMVyUao7KjA6fMbQKAUKarpkk",
+          "contracts": {
+            "cis8004": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0",
+            "cis8": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12801.0"
+          },
+          "services": {
+            "website": "https://concordium.nairatag.ng"
+          },
+          "verify": "Resolve tokenAddress via CIS-8004 agent_of; confirm owner + status=Active + card SHA-256 == metadata_hash.",
+          "verification": {
+            "service": "Concordium Agent Registry",
+            "verifyUrl": "https://agent-registry-mcp.concordium.com/v1/badge-check/JyP9XUNvw8NAUcf2Twrh5",
+            "mcp": "https://agent-registry-mcp.concordium.com/mcp",
+            "docs": "https://docs.concordium.com/en/mainnet/technical-reference/agent-registry/concordium-badge.html"
+          }
+        }
+      }
+    ]
+  },
+  "provider": {
+    "organization": "NairaTag",
+    "url": "https://concordium.nairatag.ng"
+  },
+  "registrations": [
+    {
+      "agentId": 1470,
+      "agentRegistry": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0"
+    }
+  ]
+}

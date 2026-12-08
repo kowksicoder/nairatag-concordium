@@ -1,0 +1,48 @@
+{
+  "name": "nairatag-concordium",
+  "version": "1.0.0",
+  "description": "NairaTag Concordium Testnet agent identity and discovery experience",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "node --max-old-space-size=8192 ./node_modules/vite/bin/vite.js build",
+    "vercel-build": "node --max-old-space-size=8192 ./node_modules/vite/bin/vite.js build",
+    "preview": "vite preview",
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "nairatag",
+    "concordium",
+    "cis-8004",
+    "cis-8",
+    "agent-identity",
+    "agent-discovery"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@altananetwork/sdk": "^1.1.0",
+    "@circle-fin/adapter-viem-v2": "^1.19.1",
+    "@circle-fin/swap-kit": "^1.8.0",
+    "@circle-fin/w3s-pw-web-sdk": "^1.1.11",
+    "@concordium/wallet-connectors": "0.9.0",
+    "@concordium/web-sdk": "12.0.3",
+    "@grpc/grpc-js": "^1.9.16",
+    "@privy-io/react-auth": "^3.52.0",
+    "@resvg/resvg-js": "^2.6.2",
+    "@selfxyz/agent-sdk": "^0.3.1",
+    "@types/canvas-confetti": "^1.9.0",
+    "canvas-confetti": "^1.9.4",
+    "lucide-react": "^1.59.0",
+    "motion": "^14.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "viem": "^2.57.7"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.1.2",
+    "autoprefixer": "^10.6.1",
+    "tailwindcss": "^4.3.3",
+    "vite": "^8.3.4"
+  }
+}

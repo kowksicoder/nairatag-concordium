@@ -1,0 +1,25 @@
+# Local Vercel project metadata and deployment state
+.vercel/
+**/.vercel/
+
+# Local dependencies and build output
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+target/
+**/target/
+
+# Local environment files may contain credentials. Keep only example templates.
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# Account exports and signing material
+*.pem
+*.key
+*.keystore
+*wallet-export*.json
+*account-export*.json
+*seed-phrase*.txt

@@ -1,0 +1,12 @@
+[package]
+name = "nairatag-resolver"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Concordium-native NairaTag to account resolver"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+concordium-std = "11.0"

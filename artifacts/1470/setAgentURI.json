@@ -1,0 +1,60 @@
+{
+  "network": "testnet",
+  "contract_address": {
+    "index": 12802,
+    "subindex": 0
+  },
+  "receive_name": "CIS-8004.setAgentURI",
+  "parameter_json": {
+    "token_id": "be05000000000000",
+    "agent_uri": {
+      "Some": [
+        "https://concordium.nairatag.ng/agents/1470.json"
+      ]
+    },
+    "metadata_hash": {
+      "Some": [
+        [
+          154,
+          33,
+          228,
+          112,
+          14,
+          99,
+          25,
+          131,
+          136,
+          25,
+          166,
+          240,
+          100,
+          64,
+          114,
+          169,
+          213,
+          141,
+          185,
+          252,
+          238,
+          248,
+          191,
+          122,
+          74,
+          230,
+          70,
+          241,
+          25,
+          30,
+          104,
+          36
+        ]
+      ]
+    }
+  },
+  "parameter_hex": "08be05000000000000012f00000068747470733a2f2f636f6e636f726469756d2e6e616972617461672e6e672f6167656e74732f313437302e6a736f6e019a21e4700e6319838819a6f0644072a9d58db9fceef8bf7a4ae646f1191e6824",
+  "suggested_energy": 30000,
+  "sender": "4WBJM9RyoYQiwtjB1YxdqJAF1SMVyUao7KjA6fMbQKAUKarpkk",
+  "notes": [
+    "token_id is encoded in CIS-2 TokenIdU64 form: [0x08][8 LE bytes] (9 bytes total). See CIS-8004 v1.1 §4.2.1."
+  ]
+}
