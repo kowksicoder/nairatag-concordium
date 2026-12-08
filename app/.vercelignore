@@ -9,3 +9,19 @@ test
 dist
 .arc-studio
 bun.lock
+# Never upload local environment files or signing material to Vercel.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.keystore
+*wallet-export*.json
+*account-export*.json
+*seed-phrase*.txt
+
+# Omit local metadata, dependencies, and previous build output.
+.vercel
+node_modules
+dist
+target
