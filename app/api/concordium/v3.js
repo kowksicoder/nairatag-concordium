@@ -1,6 +1,7 @@
 import claimConfirm from '../../server/concordium/v3-claim-confirm.js';
 import claimPermit from '../../server/concordium/v3-claim-permit.js';
 import { handleNtagRewardClaim } from '../../server/concordium/_ntagRewardFlow.js';
+import { handleMcpRequest } from '../../server/concordium/_mcpServer.js';
 
 function getOperation(req) {
   const operation = req.query?.operation;
@@ -16,5 +17,6 @@ export default async function handler(req, res) {
   if (operation === 'ntag-reward-claim' || operation === 'agent-tag-claim-reward') {
     return handleNtagRewardClaim(req, res);
   }
+  if (operation === 'mcp') return handleMcpRequest(req, res);
   return res.status(404).json({ ok: false, error: 'Unsupported V3 claim operation.' });
 }
