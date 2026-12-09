@@ -16,3 +16,4 @@ broadcast
 .vercel
 
 .vercel
+.env*

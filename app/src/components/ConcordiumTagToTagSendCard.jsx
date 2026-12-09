@@ -16,30 +16,33 @@ const cardStyle = {
 
 const fieldStyle = {
   width: '100%',
-  minHeight: '46px',
+  minHeight: '52px',
   boxSizing: 'border-box',
-  border: '1px solid var(--border-color, #cbd5e1)',
-  borderRadius: '11px',
-  padding: '0 12px',
-  background: 'var(--surface-1, #fff)',
-  color: 'inherit',
+  border: '1px solid rgba(226, 232, 240, 0.85)',
+  borderRadius: '18px',
+  padding: '0 14px',
+  background: '#ffffff',
+  color: '#0f172a',
   font: 'inherit',
-  outlineColor: '#0f766e',
+  boxShadow: '0 2px 10px rgba(15, 23, 42, 0.03)',
+  outlineColor: '#2563eb',
 };
 
 const buttonStyle = {
   width: '100%',
-  minHeight: '46px',
+  minHeight: '52px',
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
   gap: '8px',
   border: 0,
-  borderRadius: '11px',
-  padding: '0 14px',
-  background: '#0f766e',
+  borderRadius: '9999px',
+  padding: '0 18px',
+  background: 'linear-gradient(135deg, #2563eb 0%, #3b82f6 50%, #1d4ed8 100%)',
   color: '#fff',
-  fontWeight: 750,
+  fontSize: '15px',
+  fontWeight: 600,
+  boxShadow: '0 10px 24px -6px rgba(37, 99, 235, 0.45)',
   cursor: 'pointer',
 };
 
@@ -254,96 +257,199 @@ export default function ConcordiumTagToTagSendCard({
     && selectedAsset.enabled && senderVerification?.status === 'verified' && recipientVerification?.status === 'verified');
 
   return (
-    <section style={cardStyle} aria-labelledby="concordium-tag-send-title">
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', marginBottom: '18px' }}>
-        <div style={{ width: 42, height: 42, flexShrink: 0, borderRadius: 13, display: 'grid', placeItems: 'center', color: '#0f766e', background: 'rgba(15, 118, 110, 0.1)' }}>
-          <ArrowRight size={20} />
+    <section
+      aria-labelledby="concordium-tag-send-title"
+      style={{
+        maxWidth: 420,
+        margin: '0 auto',
+        background: 'transparent',
+        padding: '8px 0',
+      }}
+    >
+      {/* Top Centered Tabs: Swap / Buy / Stake */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 20, marginBottom: 16 }}>
+        <div
+          id="concordium-tag-send-title"
+          style={{
+            background: '#ffffff',
+            color: '#0f172a',
+            padding: '8px 22px',
+            borderRadius: 9999,
+            fontSize: 14,
+            fontWeight: 600,
+            boxShadow: '0 2px 10px rgba(15, 23, 42, 0.06)',
+          }}
+        >
+          Swap
         </div>
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <h2 id="concordium-tag-send-title" style={{ margin: '0 0 5px', fontSize: 19 }}>Send tag to tag</h2>
-          <p style={{ margin: 0, color: 'var(--text-muted, #64748b)', fontSize: 13, lineHeight: 1.5 }}>
-            Both tags must have an active Agent Registry badge and Concordium ID proof. The recipient agent checks the offer over A2A, then you review the sponsored transfer in your wallet.
-          </p>
-        </div>
+        <span style={{ fontSize: 14, fontWeight: 500, color: '#94a3b8', cursor: 'default' }} title="Coming soon">Buy</span>
+        <span style={{ fontSize: 14, fontWeight: 500, color: '#94a3b8', cursor: 'default' }} title="Coming soon">Stake</span>
       </div>
 
       <form onSubmit={handleSend}>
-        <label htmlFor="concordium-send-sender-tag" style={{ display: 'block', margin: '0 0 6px', fontSize: 12, fontWeight: 750 }}>Your linked tag</label>
-        <div style={{ position: 'relative', marginBottom: 15 }}>
-          <span aria-hidden="true" style={{ position: 'absolute', top: 12, left: 13, color: '#0f766e', fontWeight: 800 }}>₦</span>
-          <input
-            id="concordium-send-sender-tag"
-            value={senderTag}
-            onChange={(event) => { setSenderTag(cleanInputTag(event.target.value)); setSenderTagLookupStatus(''); setError(''); setReceipt(null); }}
-            placeholder="your claimed and linked tag"
-            autoComplete="off"
-            spellCheck="false"
-            style={{ ...fieldStyle, paddingLeft: 31 }}
-          />
-        </div>
-        {senderTagLookupStatus === 'loading' && <div role="status" style={{ marginTop: -9, marginBottom: 12, color: 'var(--text-muted, #64748b)', fontSize: 11 }}>Looking up the tag linked to your Concordium wallet…</div>}
-        {senderTagLookupStatus === 'missing' && !cleanInputTag(senderTag) && <div role="status" style={{ marginTop: -9, marginBottom: 12, color: 'var(--text-muted, #64748b)', fontSize: 11 }}>No claimed tag was found for this wallet. Claim a tag first, or enter your linked tag.</div>}
-        {senderTagLookupStatus === 'unavailable' && !cleanInputTag(senderTag) && <div role="status" style={{ marginTop: -9, marginBottom: 12, color: 'var(--text-muted, #64748b)', fontSize: 11 }}>Could not load your tag automatically. You can enter it here.</div>}
-        {senderVerification?.status === 'checking' && <div role="status" style={{ marginTop: -9, marginBottom: 12, color: 'var(--text-muted, #64748b)', fontSize: 11 }}>Checking your Registry badge and Concordium ID proof…</div>}
-        {senderVerification?.status === 'verified' && <div role="status" style={{ marginTop: -9, marginBottom: 12, color: '#0f766e', fontSize: 11 }}>Your tag is registered and ID verified.</div>}
-        {(senderVerification?.status === 'required' || senderVerification?.status === 'unavailable') && <div role="status" style={{ marginTop: -9, marginBottom: 12, color: '#9a3412', fontSize: 11, lineHeight: 1.4 }}>{senderVerification.error || 'Register this tag and verify its human owner with Concordium ID before swapping.'}</div>}
+        {/* Pay / Sender Card */}
+        <div
+          style={{
+            background: '#ffffff',
+            border: '1px solid rgba(226, 232, 240, 0.75)',
+            borderRadius: 22,
+            padding: '18px 20px',
+            boxShadow: '0 4px 18px rgba(15, 23, 42, 0.03)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+            <label htmlFor="concordium-send-amount" style={{ fontSize: 13, fontWeight: 500, color: '#64748b' }}>Pay</label>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 9999, padding: '4px 10px' }}>
+              <span aria-hidden="true" style={{ color: '#2563eb', fontWeight: 700, fontSize: 12 }}>₦</span>
+              <input
+                id="concordium-send-sender-tag"
+                value={senderTag}
+                onChange={(event) => { setSenderTag(cleanInputTag(event.target.value)); setSenderTagLookupStatus(''); setError(''); setReceipt(null); }}
+                placeholder="your tag"
+                autoComplete="off"
+                spellCheck="false"
+                style={{ border: 0, background: 'transparent', outline: 'none', width: 96, fontSize: 12, fontWeight: 600, color: '#0f172a' }}
+              />
+            </div>
+          </div>
 
-        <label htmlFor="concordium-send-recipient" style={{ display: 'block', margin: '0 0 6px', fontSize: 12, fontWeight: 750 }}>Recipient tag</label>
-        <div style={{ position: 'relative' }}>
-          <span aria-hidden="true" style={{ position: 'absolute', top: 12, left: 13, color: '#0f766e', fontWeight: 800 }}>₦</span>
-          <input
-            id="concordium-send-recipient"
-            value={recipientTag}
-            onChange={(event) => { setRecipientTag(cleanInputTag(event.target.value)); setError(''); setReceipt(null); }}
-            placeholder="nairatag"
-            autoComplete="off"
-            spellCheck="false"
-            style={{ ...fieldStyle, paddingLeft: 31 }}
-          />
-        </div>
-        {resolving && <div role="status" style={{ marginTop: 6, color: '#64748b', fontSize: 12 }}>Checking Concordium resolver…</div>}
-        {resolvedRecipient && !resolving && <div role="status" style={{ marginTop: 7, color: '#0f766e', fontSize: 12, lineHeight: 1.45 }}>
-          <CheckCircle2 size={13} style={{ verticalAlign: '-2px', marginRight: 5 }} />
-          ₦{resolvedRecipient.cleanTag.toUpperCase()} resolves to {shorten(resolvedRecipient.accountAddress)}
-        </div>}
-        {recipientVerification?.status === 'checking' && <div role="status" style={{ marginTop: 6, color: 'var(--text-muted, #64748b)', fontSize: 11 }}>Checking recipient Registry badge and Concordium ID proof…</div>}
-        {recipientVerification?.status === 'verified' && <div role="status" style={{ marginTop: 6, color: '#0f766e', fontSize: 11 }}>Recipient tag is registered and ID verified.</div>}
-        {(recipientVerification?.status === 'required' || recipientVerification?.status === 'unavailable') && <div role="status" style={{ marginTop: 6, color: '#9a3412', fontSize: 11, lineHeight: 1.4 }}>{recipientVerification.error || 'Recipient must register this tag and verify its human owner with Concordium ID before receiving swaps.'}</div>}
-        {!resolvedRecipient && resolutionError && !resolving && <div role="status" style={{ marginTop: 7, color: '#9a3412', fontSize: 12, lineHeight: 1.45 }}>{resolutionError}</div>}
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.35fr) minmax(110px, 0.65fr)', gap: 10, marginTop: 16 }}>
-          <div>
-            <label htmlFor="concordium-send-amount" style={{ display: 'block', margin: '0 0 6px', fontSize: 12, fontWeight: 750 }}>Amount</label>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <input
               id="concordium-send-amount"
               value={amount}
               onChange={(event) => { setAmount(event.target.value); setError(''); setReceipt(null); }}
               inputMode="decimal"
               placeholder="0.00"
-              style={fieldStyle}
+              style={{
+                width: '100%',
+                minWidth: 0,
+                border: 0,
+                background: 'transparent',
+                outline: 'none',
+                fontSize: 34,
+                fontWeight: 700,
+                letterSpacing: '-0.025em',
+                color: '#0f172a',
+                padding: 0,
+              }}
             />
-          </div>
-          <div>
-            <label htmlFor="concordium-send-asset" style={{ display: 'block', margin: '0 0 6px', fontSize: 12, fontWeight: 750 }}>Asset</label>
-            <select id="concordium-send-asset" value={asset} onChange={(event) => { setAsset(event.target.value); setError(''); setReceipt(null); }} style={fieldStyle}>
+            <select
+              id="concordium-send-asset"
+              value={asset}
+              onChange={(event) => { setAsset(event.target.value); setError(''); setReceipt(null); }}
+              style={{
+                flexShrink: 0,
+                background: '#f1f5f9',
+                border: 0,
+                borderRadius: 9999,
+                padding: '9px 14px',
+                fontSize: 14,
+                fontWeight: 600,
+                color: '#0f172a',
+                cursor: 'pointer',
+                outline: 'none',
+              }}
+            >
               <option value="CCD">CCD</option>
-              <option value="USDT" disabled={!CONCORDIUM_SEND_ASSETS.find((item) => item.id === 'USDT')?.enabled}>USDT{CONCORDIUM_SEND_ASSETS.find((item) => item.id === 'USDT')?.enabled ? '' : ' · unavailable'}</option>
-              <option value="NTAG" disabled={!CONCORDIUM_SEND_ASSETS.find((item) => item.id === 'NTAG')?.enabled}>NTAG{CONCORDIUM_SEND_ASSETS.find((item) => item.id === 'NTAG')?.enabled ? '' : ' · unavailable'}</option>
+              <option value="USDT" disabled={!CONCORDIUM_SEND_ASSETS.find((item) => item.id === 'USDT')?.enabled}>USDT</option>
+              <option value="NTAG" disabled={!CONCORDIUM_SEND_ASSETS.find((item) => item.id === 'NTAG')?.enabled}>NTAG</option>
             </select>
           </div>
-        </div>
 
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, margin: '13px 0 15px', padding: '10px 11px', borderRadius: 11, background: 'rgba(15, 118, 110, 0.07)', color: '#0f766e', fontSize: 12, lineHeight: 1.45 }}>
-          <ShieldCheck size={16} style={{ flexShrink: 0, marginTop: 1 }} />
-          <span>NairaTag sponsors the network fee. A2A verifies the counterparty; you approve the transfer in Concordium Wallet. Protocol-level escrow is not live on Testnet yet.</span>
-        </div>
-
-        {session?.account ? (
-          <div style={{ marginBottom: 12, color: 'var(--text-muted, #64748b)', fontSize: 11 }}>
-            <Wallet size={13} style={{ verticalAlign: '-2px', marginRight: 5 }} />
-            Sender · {shorten(session.account)} · Concordium Testnet
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, fontSize: 12, color: '#64748b' }}>
+            <span>
+              {senderVerification?.status === 'verified'
+                ? 'ID verified'
+                : senderVerification?.status === 'checking'
+                  ? 'Checking ID…'
+                  : senderTagLookupStatus === 'loading'
+                    ? 'Looking up tag…'
+                    : 'Concordium Testnet'}
+            </span>
+            <span>{session?.account ? shorten(session.account) : 'Wallet not connected'}</span>
           </div>
-        ) : null}
+        </div>
+
+        {/* Centered Overlapping Swap Direction Badge */}
+        <div style={{ display: 'flex', justifyContent: 'center', margin: '-16px 0', position: 'relative', zIndex: 2 }}>
+          <div
+            aria-hidden="true"
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 9999,
+              background: '#ffffff',
+              border: '4px solid #f1f5f9',
+              boxShadow: '0 2px 8px rgba(15, 23, 42, 0.06)',
+              display: 'grid',
+              placeItems: 'center',
+              color: '#0f172a',
+            }}
+          >
+            <ArrowRight size={16} style={{ transform: 'rotate(90deg)' }} />
+          </div>
+        </div>
+
+        {/* Receive / Recipient Card */}
+        <div
+          style={{
+            background: '#ffffff',
+            border: '1px solid rgba(226, 232, 240, 0.75)',
+            borderRadius: 22,
+            padding: '18px 20px',
+            boxShadow: '0 4px 18px rgba(15, 23, 42, 0.03)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+            <label htmlFor="concordium-send-recipient" style={{ fontSize: 13, fontWeight: 500, color: '#64748b' }}>Receive</label>
+            {resolvedRecipient && !resolving ? (
+              <span style={{ fontSize: 12, fontWeight: 600, color: '#0f766e' }}>
+                <CheckCircle2 size={12} style={{ verticalAlign: '-2px', marginRight: 4 }} />
+                {shorten(resolvedRecipient.accountAddress)}
+              </span>
+            ) : (
+              <span style={{ fontSize: 12, color: '#94a3b8' }}>{resolving ? 'Resolving…' : 'Recipient tag'}</span>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span aria-hidden="true" style={{ fontSize: 24, fontWeight: 700, color: '#2563eb' }}>₦</span>
+            <input
+              id="concordium-send-recipient"
+              value={recipientTag}
+              onChange={(event) => { setRecipientTag(cleanInputTag(event.target.value)); setError(''); setReceipt(null); }}
+              placeholder="nairatag"
+              autoComplete="off"
+              spellCheck="false"
+              style={{
+                width: '100%',
+                border: 0,
+                background: 'transparent',
+                outline: 'none',
+                fontSize: 26,
+                fontWeight: 700,
+                letterSpacing: '-0.02em',
+                color: '#0f172a',
+                padding: 0,
+              }}
+            />
+          </div>
+
+          <div style={{ marginTop: 10, fontSize: 12, color: recipientVerification?.status === 'verified' ? '#0f766e' : '#64748b' }}>
+            {recipientVerification?.status === 'verified'
+              ? 'Recipient registered & ID verified'
+              : recipientVerification?.error || resolutionError || 'A2A verifies recipient before wallet signing'}
+          </div>
+        </div>
+
+        {/* Compact Sponsored Fee Note */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 6px', fontSize: 12, color: '#64748b' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <ShieldCheck size={14} color="#2563eb" />
+            Sponsored network fee
+          </span>
+          <span>1 {asset} · Testnet</span>
+        </div>
 
         {!session?.account ? (
           <button type="button" onClick={connectWallet} disabled={connecting} style={buttonStyle}>
@@ -353,7 +459,7 @@ export default function ConcordiumTagToTagSendCard({
         ) : (
           <button type="submit" disabled={!canSend} style={{ ...buttonStyle, opacity: canSend ? 1 : 0.55, cursor: canSend ? 'pointer' : 'not-allowed' }}>
             {sending ? <LoaderCircle size={17} className="animate-spin" /> : <ArrowRight size={17} />}
-            {sending ? 'Preparing transfer…' : `Review & send ${asset}`}
+            {sending ? 'Preparing transfer…' : `Swap ${asset}`}
           </button>
         )}
       </form>

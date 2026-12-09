@@ -7176,10 +7176,6 @@ function ArcAppShell() {
                 </div>
               )}
 
-              {IS_CONCORDIUM_SITE && selectedAgentProfile.profileType === 'concordium-agent' && (
-                <ConcordiumAgentIdentityPanel agent={selectedAgentProfile} ownerTag={myTag?.tag || ''} />
-              )}
-
               {!IS_CONCORDIUM_SITE && <div className="agent-profile-card-actions">
                 <button
                   type="button"

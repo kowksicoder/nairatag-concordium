@@ -473,18 +473,6 @@ export default function ConcordiumTagClaimCard({ tag, initialIdentityType = 'hum
         </div>
       )}
 
-      {identityAwareResolverEnabled && canClaim && (
-        <div role="status" aria-live="polite" style={{ marginTop: 9, color: claimEligibility?.status === 'blocked' || claimEligibility?.status === 'unavailable' ? '#b42318' : 'var(--text-muted, #64748b)', fontSize: 11, lineHeight: 1.4 }}>
-          {!session?.account || claimEligibility?.status === 'connect'
-            ? 'Connect with the Concordium Wallet button in the header to check this account.'
-            : claimEligibility?.status === 'checking'
-              ? 'Checking tag and account eligibility…'
-              : claimEligibility?.status === 'eligible'
-                ? claimEligibility.message || 'This account can claim this tag.'
-                : claimEligibility?.error || 'Claim eligibility could not be checked.'}
-        </div>
-      )}
-
       {session?.account && (
         <button type="button" style={buttonStyle} onClick={pendingSync ? retrySync : claimTag} disabled={busy}>
           {busy ? <LoaderCircle size={17} className="animate-spin" /> : pendingSync ? <AlertCircle size={17} /> : <ShieldCheck size={17} />}

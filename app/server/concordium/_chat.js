@@ -5,7 +5,9 @@ import { credentials } from '@grpc/grpc-js';
 import { getAgentTagRegistryRecord } from './_agent-tag-registry.js';
 import { getTagIdentityVerificationStatus, normalizeIdentityAccount, normalizeIdentitySubject } from './_identity-proof.js';
 
-const OPENAI_API_URL = 'https://api.openai.com/v1/chat/completions';
+const OPENAI_API_URL = process.env.OPENAI_BASE_URL
+  ? `${process.env.OPENAI_BASE_URL.replace(/\/+$/, '')}/chat/completions`
+  : 'https://api.openai.com/v1/chat/completions';
 const MAX_MESSAGES = 24;
 const MAX_TOOL_ROUNDS = 3;
 

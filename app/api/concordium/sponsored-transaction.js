@@ -180,6 +180,25 @@ async function resolveTagOnTestnet(client, tag, resolverVersion = 'v1') {
 }
 
 function loadSponsor() {
+  const sponsorPrivateKey = String(process.env.CONCORDIUM_SPONSOR_PRIVATE_KEY || '').trim();
+  const sponsorAddress = String(process.env.CONCORDIUM_SPONSOR_ADDRESS || '').trim();
+  if (sponsorPrivateKey && sponsorAddress) {
+    const wallet = {
+      environment: 'testnet',
+      type: 'concordium-browser-wallet-account',
+      value: {
+        address: sponsorAddress,
+        accountKeys: {
+          keys: { 0: { keys: { 0: { signKey: sponsorPrivateKey } } } },
+          threshold: 1,
+        },
+      },
+    };
+    return {
+      account: AccountAddress.fromBase58(sponsorAddress),
+      signer: buildAccountSigner(wallet),
+    };
+  }
   const walletText = String(process.env.CONCORDIUM_SPONSOR_WALLET_JSON || '').trim();
   if (!walletText) throw httpError(503, 'The Concordium Testnet sponsor wallet is not configured.');
   let wallet;

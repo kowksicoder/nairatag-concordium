@@ -272,7 +272,7 @@ export default function NotificationLayer({ onNavigateTab, onOpenRewards, accoun
       </div>
 
       {/* Push Permission Prompt Pill */}
-      {showPushBanner && (
+      {false && showPushBanner && (
         <div className="push-permission-pill" role="region" aria-label="Enable notifications">
           <div className="push-pill-left">
             <div className="push-pill-icon">

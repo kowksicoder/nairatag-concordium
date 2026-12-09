@@ -364,7 +364,22 @@ export default function ConcordiumAgenticChat({
           ))}
           {sending && (
             <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#64748b', fontSize: 13 }}>
-              <LoaderCircle size={16} className="animate-spin" /> Checking Concordium services…
+              <span aria-label="Loading" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '4px 2px' }}>
+                <style>{`@keyframes concordiumDotBounce { 0%, 80%, 100% { transform: translateY(0); opacity: 0.4; } 40% { transform: translateY(-4px); opacity: 1; } }`}</style>
+                {[0, 160, 320].map((delay) => (
+                  <span
+                    key={delay}
+                    style={{
+                      width: 6,
+                      height: 6,
+                      borderRadius: '9999px',
+                      background: '#64748b',
+                      display: 'inline-block',
+                      animation: `concordiumDotBounce 1.2s infinite ease-in-out ${delay}ms`,
+                    }}
+                  />
+                ))}
+              </span>
             </div>
           )}
         </div>

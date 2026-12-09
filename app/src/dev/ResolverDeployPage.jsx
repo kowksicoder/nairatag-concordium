@@ -324,7 +324,7 @@ export default function ResolverDeployPage() {
           id="resolver-version"
           value={resolverVersion}
           onChange={(event) => changeResolverVersion(event.target.value)}
-          disabled={Boolean(moduleReference || deployment || busy)}
+          disabled={Boolean(busy)}
           style={{ boxSizing: 'border-box', width: '100%', minHeight: 44, padding: '10px 12px', border: '1px solid #cbd8d5', borderRadius: 10, background: '#fff', fontSize: 13 }}
         >
           <option value="v3">V3 — recoverable attestor, human and agent tags</option>
@@ -340,7 +340,7 @@ export default function ResolverDeployPage() {
           placeholder="64 hex characters"
           autoComplete="off"
           spellCheck="false"
-          disabled={Boolean(moduleReference || deployment || busy)}
+          disabled={Boolean(busy)}
           style={{ boxSizing: 'border-box', width: '100%', minHeight: 44, padding: '10px 12px', border: '1px solid #cbd8d5', borderRadius: 10, fontFamily: 'ui-monospace, monospace', fontSize: 13 }}
         />
 
@@ -356,9 +356,9 @@ export default function ResolverDeployPage() {
           <div style={{ padding: 14, border: '1px solid #e4ecea', borderRadius: 12 }}>
             <strong style={{ display: 'block', fontSize: 13 }}>2 · Initialize resolver</strong>
             <p style={{ margin: '6px 0 12px', color: '#586a67', fontSize: 12, lineHeight: 1.5 }}>Set the public attestor key and create the resolver instance.</p>
-            <button type="button" onClick={initializeResolver} disabled={Boolean(busy || !hasValidModuleReference || deployment || initializationTransactionHash || !session?.account)} style={{ ...buttonStyle, width: '100%', opacity: busy || !hasValidModuleReference || deployment || initializationTransactionHash || !session?.account ? .55 : 1 }}>
-              {busy === 'init' ? <LoaderCircle size={16} className="animate-spin" /> : deployment ? <CheckCircle2 size={16} /> : null}
-              {busy === 'init' ? 'Initializing…' : deployment ? 'Resolver initialized' : 'Initialize resolver'}
+            <button type="button" onClick={initializeResolver} disabled={Boolean(busy)} style={{ ...buttonStyle, width: '100%', opacity: busy ? .55 : 1 }}>
+              {busy === 'init' ? <LoaderCircle size={16} className="animate-spin" /> : null}
+              {busy === 'init' ? 'Initializing…' : 'Initialize new resolver'}
             </button>
           </div>
         </div>
