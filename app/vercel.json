@@ -2,9 +2,6 @@
   "buildCommand": "npm run vercel-build",
   "outputDirectory": "dist",
   "routes": [
-    { "src": "^/agent/([^/]+)$", "dest": "https://nairatag.ng/api/agent?handle=$1" },
-    { "src": "^/tag/([^/]+)$", "dest": "https://nairatag.ng/api/tag?handle=$1" },
-    { "src": "^/cards/([^/]+)$", "dest": "https://nairatag.ng/api/cards?handle=$1" },
     { "src": "^/api/concordium/link-permit$", "dest": "/api/concordium/link-permit.js" },
     { "src": "^/api/concordium/v2/claim-permit$", "dest": "/api/concordium/v2/claim-permit.js" },
     { "src": "^/api/concordium/claim-permit$", "dest": "/api/concordium/claim-permit.js" },
