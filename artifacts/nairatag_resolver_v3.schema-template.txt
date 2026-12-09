@@ -1,0 +1,535 @@
+Contract: nairatag_resolver_v3
+  Init:
+    Parameter:
+      {
+        "attestor_key": "<String of size 64 containing lowercase hex characters.>"
+      }
+  Methods:
+    - "accept_agent_transfer"
+      Parameter:
+        {
+          "tag": "<String>"
+        }
+      Error:
+        {
+          "Enum": [
+            {
+              "InvalidTag": []
+            },
+            {
+              "InvalidPermit": []
+            },
+            {
+              "ExpiredPermit": []
+            },
+            {
+              "InvalidSignature": []
+            },
+            {
+              "NonceAlreadyUsed": []
+            },
+            {
+              "TagAlreadyLinked": []
+            },
+            {
+              "HumanTagAlreadyLinked": []
+            },
+            {
+              "TagNotLinked": []
+            },
+            {
+              "WrongTagKind": []
+            },
+            {
+              "TransferAlreadyPending": []
+            },
+            {
+              "NoPendingTransfer": []
+            },
+            {
+              "InvalidRecipient": []
+            },
+            {
+              "InvalidAttestorKey": []
+            },
+            {
+              "Unauthorized": []
+            },
+            {
+              "LogError": []
+            }
+          ]
+        }
+    - "agent_tags_for_account"
+      Parameter:
+        {
+          "account": "<AccountAddress>"
+        }
+      Return value:
+        [
+          "<String>"
+        ]
+    - "cancel_agent_transfer"
+      Parameter:
+        {
+          "tag": "<String>"
+        }
+      Error:
+        {
+          "Enum": [
+            {
+              "InvalidTag": []
+            },
+            {
+              "InvalidPermit": []
+            },
+            {
+              "ExpiredPermit": []
+            },
+            {
+              "InvalidSignature": []
+            },
+            {
+              "NonceAlreadyUsed": []
+            },
+            {
+              "TagAlreadyLinked": []
+            },
+            {
+              "HumanTagAlreadyLinked": []
+            },
+            {
+              "TagNotLinked": []
+            },
+            {
+              "WrongTagKind": []
+            },
+            {
+              "TransferAlreadyPending": []
+            },
+            {
+              "NoPendingTransfer": []
+            },
+            {
+              "InvalidRecipient": []
+            },
+            {
+              "InvalidAttestorKey": []
+            },
+            {
+              "Unauthorized": []
+            },
+            {
+              "LogError": []
+            }
+          ]
+        }
+    - "get_record"
+      Parameter:
+        "<String>"
+      Return value:
+        {
+          "Enum": [
+            {
+              "None": []
+            },
+            {
+              "Some": [
+                {
+                  "controller": "<AccountAddress>",
+                  "kind": {
+                    "Enum": [
+                      {
+                        "Human": []
+                      },
+                      {
+                        "Agent": []
+                      }
+                    ]
+                  },
+                  "linked_at": "<Timestamp (e.g. `2000-01-01T12:00:00Z`)>",
+                  "pending_controller": {
+                    "Enum": [
+                      {
+                        "None": []
+                      },
+                      {
+                        "Some": [
+                          "<AccountAddress>"
+                        ]
+                      }
+                    ]
+                  },
+                  "recipient": {
+                    "Enum": [
+                      {
+                        "None": []
+                      },
+                      {
+                        "Some": [
+                          "<AccountAddress>"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+    - "link_tag"
+      Parameter:
+        {
+          "permit": {
+            "contract": {
+              "index": "<UInt64>",
+              "subindex": "<UInt64>"
+            },
+            "controller": "<AccountAddress>",
+            "domain": "<String>",
+            "expires_at": "<Timestamp (e.g. `2000-01-01T12:00:00Z`)>",
+            "identity_id_hash": [
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>"
+            ],
+            "kind": {
+              "Enum": [
+                {
+                  "Human": []
+                },
+                {
+                  "Agent": []
+                }
+              ]
+            },
+            "network": "<String>",
+            "nonce": [
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>",
+              "<UInt8>"
+            ],
+            "tag": "<String>"
+          },
+          "signature": "<String of size 128 containing lowercase hex characters.>"
+        }
+      Error:
+        {
+          "Enum": [
+            {
+              "InvalidTag": []
+            },
+            {
+              "InvalidPermit": []
+            },
+            {
+              "ExpiredPermit": []
+            },
+            {
+              "InvalidSignature": []
+            },
+            {
+              "NonceAlreadyUsed": []
+            },
+            {
+              "TagAlreadyLinked": []
+            },
+            {
+              "HumanTagAlreadyLinked": []
+            },
+            {
+              "TagNotLinked": []
+            },
+            {
+              "WrongTagKind": []
+            },
+            {
+              "TransferAlreadyPending": []
+            },
+            {
+              "NoPendingTransfer": []
+            },
+            {
+              "InvalidRecipient": []
+            },
+            {
+              "InvalidAttestorKey": []
+            },
+            {
+              "Unauthorized": []
+            },
+            {
+              "LogError": []
+            }
+          ]
+        }
+    - "primary_human_for_account"
+      Parameter:
+        {
+          "account": "<AccountAddress>"
+        }
+      Return value:
+        {
+          "Enum": [
+            {
+              "None": []
+            },
+            {
+              "Some": [
+                "<String>"
+              ]
+            }
+          ]
+        }
+    - "propose_agent_transfer"
+      Parameter:
+        {
+          "new_controller": "<AccountAddress>",
+          "tag": "<String>"
+        }
+      Error:
+        {
+          "Enum": [
+            {
+              "InvalidTag": []
+            },
+            {
+              "InvalidPermit": []
+            },
+            {
+              "ExpiredPermit": []
+            },
+            {
+              "InvalidSignature": []
+            },
+            {
+              "NonceAlreadyUsed": []
+            },
+            {
+              "TagAlreadyLinked": []
+            },
+            {
+              "HumanTagAlreadyLinked": []
+            },
+            {
+              "TagNotLinked": []
+            },
+            {
+              "WrongTagKind": []
+            },
+            {
+              "TransferAlreadyPending": []
+            },
+            {
+              "NoPendingTransfer": []
+            },
+            {
+              "InvalidRecipient": []
+            },
+            {
+              "InvalidAttestorKey": []
+            },
+            {
+              "Unauthorized": []
+            },
+            {
+              "LogError": []
+            }
+          ]
+        }
+    - "resolve"
+      Parameter:
+        "<String>"
+      Return value:
+        {
+          "Enum": [
+            {
+              "None": []
+            },
+            {
+              "Some": [
+                "<AccountAddress>"
+              ]
+            }
+          ]
+        }
+    - "rotate_attestor"
+      Parameter:
+        {
+          "new_attestor_key": "<String of size 64 containing lowercase hex characters.>"
+        }
+      Error:
+        {
+          "Enum": [
+            {
+              "InvalidTag": []
+            },
+            {
+              "InvalidPermit": []
+            },
+            {
+              "ExpiredPermit": []
+            },
+            {
+              "InvalidSignature": []
+            },
+            {
+              "NonceAlreadyUsed": []
+            },
+            {
+              "TagAlreadyLinked": []
+            },
+            {
+              "HumanTagAlreadyLinked": []
+            },
+            {
+              "TagNotLinked": []
+            },
+            {
+              "WrongTagKind": []
+            },
+            {
+              "TransferAlreadyPending": []
+            },
+            {
+              "NoPendingTransfer": []
+            },
+            {
+              "InvalidRecipient": []
+            },
+            {
+              "InvalidAttestorKey": []
+            },
+            {
+              "Unauthorized": []
+            },
+            {
+              "LogError": []
+            }
+          ]
+        }
+    - "set_address"
+      Parameter:
+        {
+          "recipient": {
+            "Enum": [
+              {
+                "None": []
+              },
+              {
+                "Some": [
+                  "<AccountAddress>"
+                ]
+              }
+            ]
+          },
+          "tag": "<String>"
+        }
+      Error:
+        {
+          "Enum": [
+            {
+              "InvalidTag": []
+            },
+            {
+              "InvalidPermit": []
+            },
+            {
+              "ExpiredPermit": []
+            },
+            {
+              "InvalidSignature": []
+            },
+            {
+              "NonceAlreadyUsed": []
+            },
+            {
+              "TagAlreadyLinked": []
+            },
+            {
+              "HumanTagAlreadyLinked": []
+            },
+            {
+              "TagNotLinked": []
+            },
+            {
+              "WrongTagKind": []
+            },
+            {
+              "TransferAlreadyPending": []
+            },
+            {
+              "NoPendingTransfer": []
+            },
+            {
+              "InvalidRecipient": []
+            },
+            {
+              "InvalidAttestorKey": []
+            },
+            {
+              "Unauthorized": []
+            },
+            {
+              "LogError": []
+            }
+          ]
+        }

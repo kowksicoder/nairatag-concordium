@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, CheckCircle2, ExternalLink, LoaderCircle, ShieldCheck, Wallet } from 'lucide-react';
 import { connectConcordiumTestnetWallet, getActiveConcordiumWallet } from '../services/concordiumWallet.js';
-import { normalizeConcordiumTag, resolveConcordiumTag } from '../services/concordiumTagResolver.js';
+import { getConcordiumClaimForAccount, normalizeConcordiumTag, resolveConcordiumTag } from '../services/concordiumTagResolver.js';
 import { CONCORDIUM_SEND_ASSETS, sendConcordiumTagPayment } from '../services/concordiumSponsoredTransfer.js';
 
 const cardStyle = {
@@ -59,6 +59,7 @@ export default function ConcordiumTagToTagSendCard({ initialSenderTag = '', init
   const [asset, setAsset] = useState('CCD');
   const [session, setSession] = useState(() => getActiveConcordiumWallet());
   const [connecting, setConnecting] = useState(false);
+  const [senderTagLookupStatus, setSenderTagLookupStatus] = useState('');
   const [resolving, setResolving] = useState(false);
   const [resolvedRecipient, setResolvedRecipient] = useState(null);
   const [resolutionError, setResolutionError] = useState('');
@@ -74,6 +75,28 @@ export default function ConcordiumTagToTagSendCard({ initialSenderTag = '', init
   useEffect(() => {
     setRecipientTag(cleanInputTag(initialRecipient));
   }, [initialRecipient]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!session?.account || cleanInputTag(senderTag)) return () => { cancelled = true; };
+
+    setSenderTagLookupStatus('loading');
+    getConcordiumClaimForAccount(session.account)
+      .then((claim) => {
+        if (cancelled) return;
+        if (claim?.cleanTag) {
+          setSenderTag((current) => current || cleanInputTag(claim.cleanTag));
+          setSenderTagLookupStatus('found');
+        } else {
+          setSenderTagLookupStatus('missing');
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setSenderTagLookupStatus('unavailable');
+      });
+
+    return () => { cancelled = true; };
+  }, [senderTag, session?.account]);
 
   useEffect(() => {
     const rawTag = cleanInputTag(recipientTag);
@@ -179,9 +202,9 @@ export default function ConcordiumTagToTagSendCard({ initialSenderTag = '', init
           <ArrowRight size={20} />
         </div>
         <div style={{ minWidth: 0, flex: 1 }}>
-          <h2 id="concordium-tag-send-title" style={{ margin: '0 0 5px', fontSize: 19 }}>Send to a NairaTag</h2>
+          <h2 id="concordium-tag-send-title" style={{ margin: '0 0 5px', fontSize: 19 }}>Send tag to tag</h2>
           <p style={{ margin: 0, color: 'var(--text-muted, #64748b)', fontSize: 13, lineHeight: 1.5 }}>
-            Resolve the recipient on Concordium Testnet, then review the transfer in your wallet.
+            Use NairaTags as readable wallet addresses. Each tag resolves to its linked Concordium account; review the transfer in your wallet.
           </p>
         </div>
       </div>
@@ -193,13 +216,16 @@ export default function ConcordiumTagToTagSendCard({ initialSenderTag = '', init
           <input
             id="concordium-send-sender-tag"
             value={senderTag}
-            onChange={(event) => { setSenderTag(cleanInputTag(event.target.value)); setError(''); setReceipt(null); }}
+            onChange={(event) => { setSenderTag(cleanInputTag(event.target.value)); setSenderTagLookupStatus(''); setError(''); setReceipt(null); }}
             placeholder="your claimed and linked tag"
             autoComplete="off"
             spellCheck="false"
             style={{ ...fieldStyle, paddingLeft: 31 }}
           />
         </div>
+        {senderTagLookupStatus === 'loading' && <div role="status" style={{ marginTop: -9, marginBottom: 12, color: 'var(--text-muted, #64748b)', fontSize: 11 }}>Looking up the tag linked to your Concordium wallet…</div>}
+        {senderTagLookupStatus === 'missing' && !cleanInputTag(senderTag) && <div role="status" style={{ marginTop: -9, marginBottom: 12, color: 'var(--text-muted, #64748b)', fontSize: 11 }}>No claimed tag was found for this wallet. Claim a tag first, or enter your linked tag.</div>}
+        {senderTagLookupStatus === 'unavailable' && !cleanInputTag(senderTag) && <div role="status" style={{ marginTop: -9, marginBottom: 12, color: 'var(--text-muted, #64748b)', fontSize: 11 }}>Could not load your tag automatically. You can enter it here.</div>}
 
         <label htmlFor="concordium-send-recipient" style={{ display: 'block', margin: '0 0 6px', fontSize: 12, fontWeight: 750 }}>Recipient tag</label>
         <div style={{ position: 'relative' }}>

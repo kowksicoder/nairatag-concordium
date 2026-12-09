@@ -12,21 +12,25 @@ import {
   Parameter,
   ReceiveName,
   serializeUpdateContractParameters,
+  TransactionHash,
 } from '@concordium/web-sdk';
 import { Transaction } from '@concordium/web-sdk/transactions';
 import { typeSchemaFromBase64 } from '@concordium/wallet-connectors';
-import { CONCORDIUM_TESTNET } from './concordiumAgentRegistry.js';
+import { CONCORDIUM_TESTNET, concordiumTransactionExplorerUrl } from './concordiumAgentRegistry.js';
 
 const CONTRACT_NAME = 'nairatag_resolver';
 const V2_CONTRACT_NAME = 'nairatag_resolver_v2';
+const V3_CONTRACT_NAME = 'nairatag_resolver_v3';
 const RECEIVE_NAME = 'resolve';
 const TESTNET_GRPC_HOST = 'https://grpc.testnet.concordium.com';
 const TESTNET_GRPC_PORT = 20000;
 const MODULE_SCHEMA_URL = '/concordium/nairatag_resolver.schema.bin';
 const V2_MODULE_SCHEMA_URL = '/concordium/nairatag_resolver_v2.schema.bin';
+const V3_MODULE_SCHEMA_URL = '/concordium/nairatag_resolver_v3.schema.bin';
 const RESOLVE_ENERGY_LIMIT = 10_000;
 const LINK_DOMAIN = 'nairatag.concordium.tag-link.v1';
 const V2_LINK_DOMAIN = 'nairatag.concordium.tag-link.v2';
+const V3_LINK_DOMAIN = 'nairatag.concordium.tag-link.v3';
 const TESTNET_ID = 'ccd:4221332d34e1694168c2a0c0b3fd0f27';
 const LINK_SIMULATION_ENERGY_LIMIT = 2_000_000;
 const LINK_RECEIVE_NAME = 'link_tag';
@@ -34,10 +38,21 @@ const CANONICAL_CLAIMS_API = 'https://nairatag.ng/api/claims';
 
 let moduleSchemaPromise;
 let v2ModuleSchemaPromise;
+let v3ModuleSchemaPromise;
+
+export function isConcordiumResolverV3Configured() {
+  return typeof import.meta.env.VITE_CONCORDIUM_RESOLVER_V3_INDEX === 'string'
+    && import.meta.env.VITE_CONCORDIUM_RESOLVER_V3_INDEX.trim() !== '';
+}
 
 export function isConcordiumResolverV2Configured() {
-  return import.meta.env.VITE_CONCORDIUM_RESOLVER_V2_INDEX !== undefined
-    && import.meta.env.VITE_CONCORDIUM_RESOLVER_V2_INDEX !== '';
+  return typeof import.meta.env.VITE_CONCORDIUM_RESOLVER_V2_INDEX === 'string'
+    && import.meta.env.VITE_CONCORDIUM_RESOLVER_V2_INDEX.trim() !== '';
+}
+
+export function getConfiguredConcordiumResolverVersion() {
+  if (isConcordiumResolverV3Configured()) return 'v3';
+  return isConcordiumResolverV2Configured() ? 'v2' : 'v1';
 }
 
 /** Match the exact ASCII rules enforced by the Concordium contract. */
@@ -47,30 +62,35 @@ export function normalizeConcordiumTag(rawTag) {
   }
 
   let tag = rawTag.trim();
-  tag = tag.replace(/^[\$â‚¦@#]/, '');
+  tag = tag.replace(/^[\$\u20A6@#]/u, '');
 
   if (
     tag.length < 3 ||
     tag.length > 32 ||
     !/^[A-Za-z0-9]+(?:_?[A-Za-z0-9]+)*$/.test(tag)
   ) {
-    throw new Error('Use 3â€“32 ASCII letters, numbers, or single underscores for a Concordium tag.');
+    throw new Error('Use 3\u201332 ASCII letters, numbers, or single underscores for a Concordium tag.');
   }
   return tag.toLowerCase();
 }
 
 function configuredContractAddress(resolverVersion = 'v1') {
+  const isV3 = resolverVersion === 'v3';
   const isV2 = resolverVersion === 'v2';
-  const indexValue = isV2
-    ? import.meta.env.VITE_CONCORDIUM_RESOLVER_V2_INDEX
-    : import.meta.env.VITE_CONCORDIUM_RESOLVER_INDEX;
-  const subindexValue = isV2
-    ? (import.meta.env.VITE_CONCORDIUM_RESOLVER_V2_SUBINDEX ?? '0')
-    : (import.meta.env.VITE_CONCORDIUM_RESOLVER_SUBINDEX ?? '0');
+  const indexValue = isV3
+    ? import.meta.env.VITE_CONCORDIUM_RESOLVER_V3_INDEX
+    : isV2
+      ? import.meta.env.VITE_CONCORDIUM_RESOLVER_V2_INDEX
+      : import.meta.env.VITE_CONCORDIUM_RESOLVER_INDEX;
+  const subindexValue = isV3
+    ? (import.meta.env.VITE_CONCORDIUM_RESOLVER_V3_SUBINDEX ?? '0')
+    : isV2
+      ? (import.meta.env.VITE_CONCORDIUM_RESOLVER_V2_SUBINDEX ?? '0')
+      : (import.meta.env.VITE_CONCORDIUM_RESOLVER_SUBINDEX ?? '0');
 
   if (indexValue === undefined || indexValue === '') {
-    throw new Error(isV2
-      ? 'The Concordium V2 resolver is not deployed/configured yet.'
+    throw new Error(isV2 || isV3
+      ? `The Concordium ${resolverVersion.toUpperCase()} resolver is not deployed/configured yet.`
       : 'The Concordium resolver is not deployed/configured yet.');
   }
 
@@ -83,10 +103,12 @@ function configuredContractAddress(resolverVersion = 'v1') {
 }
 
 async function getModuleSchema(resolverVersion = 'v1') {
+  const isV3 = resolverVersion === 'v3';
   const isV2 = resolverVersion === 'v2';
-  const current = isV2 ? v2ModuleSchemaPromise : moduleSchemaPromise;
+  const current = isV3 ? v3ModuleSchemaPromise : isV2 ? v2ModuleSchemaPromise : moduleSchemaPromise;
   if (current) return current;
-  const request = fetch(isV2 ? V2_MODULE_SCHEMA_URL : MODULE_SCHEMA_URL, {
+  const schemaUrl = isV3 ? V3_MODULE_SCHEMA_URL : isV2 ? V2_MODULE_SCHEMA_URL : MODULE_SCHEMA_URL;
+  const request = fetch(schemaUrl, {
     method: 'GET',
     headers: { Accept: 'application/octet-stream' },
   }).then(async (response) => {
@@ -97,11 +119,13 @@ async function getModuleSchema(resolverVersion = 'v1') {
     if (bytes.byteLength < 3) throw new Error('The Concordium resolver schema file is empty or invalid.');
     return bytes;
   }).catch((error) => {
-    if (isV2) v2ModuleSchemaPromise = undefined;
+    if (isV3) v3ModuleSchemaPromise = undefined;
+    else if (isV2) v2ModuleSchemaPromise = undefined;
     else moduleSchemaPromise = undefined;
     throw error;
   });
-  if (isV2) v2ModuleSchemaPromise = request;
+  if (isV3) v3ModuleSchemaPromise = request;
+  else if (isV2) v2ModuleSchemaPromise = request;
   else moduleSchemaPromise = request;
   return request;
 }
@@ -126,10 +150,12 @@ function unwrapOption(value) {
  * It returns null address for an unknown or disabled tag; it never uses the
  * shared NairaTag EVM API as a fallback.
  */
-export async function resolveConcordiumTag(rawTag, { signal, resolverVersion = 'v1' } = {}) {
+export async function resolveConcordiumTag(rawTag, { signal, resolverVersion = getConfiguredConcordiumResolverVersion() } = {}) {
   const tag = normalizeConcordiumTag(rawTag);
   const contract = configuredContractAddress(resolverVersion);
-  const contractNameValue = resolverVersion === 'v2' ? V2_CONTRACT_NAME : CONTRACT_NAME;
+  const contractNameValue = resolverVersion === 'v3'
+    ? V3_CONTRACT_NAME
+    : resolverVersion === 'v2' ? V2_CONTRACT_NAME : CONTRACT_NAME;
   if (signal?.aborted) throw signal.reason || new DOMException('Aborted', 'AbortError');
 
   const schema = await getModuleSchema(resolverVersion);
@@ -172,10 +198,11 @@ export async function resolveConcordiumTag(rawTag, { signal, resolverVersion = '
   const recipient = unwrapOption(decoded);
   if (recipient === null) {
     return {
-      tag: 'â‚¦' + tag,
+      tag: '\u20A6' + tag,
       cleanTag: tag,
       accountAddress: null,
       network: 'Concordium Testnet',
+      resolverVersion,
       contractAddress: contract.toString(),
     };
   }
@@ -188,10 +215,11 @@ export async function resolveConcordiumTag(rawTag, { signal, resolverVersion = '
   }
 
   return {
-    tag: 'â‚¦' + tag,
+    tag: '\u20A6' + tag,
     cleanTag: tag,
     accountAddress,
     network: 'Concordium Testnet',
+    resolverVersion,
     contractAddress: contract.toString(),
   };
 }
@@ -219,9 +247,11 @@ export async function requestConcordiumLinkPermit({ tag, controller, accessToken
 
 /** Reserve a globally unique NairaTag and request the Concordium claim permit. */
 export async function requestConcordiumClaimPermit({ tag, controller, identityType = 'human', resolverVersion = 'v1', signal }) {
-  const endpoint = resolverVersion === 'v2'
-    ? '/api/concordium/v2/claim-permit'
-    : '/api/concordium/claim-permit';
+  const endpoint = resolverVersion === 'v3'
+    ? '/api/concordium/v3/claim-permit'
+    : resolverVersion === 'v2'
+      ? '/api/concordium/v2/claim-permit'
+      : '/api/concordium/claim-permit';
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -237,8 +267,11 @@ export async function requestConcordiumClaimPermit({ tag, controller, identityTy
 }
 
 /** Check Concordium tag and account eligibility without creating a reservation. */
-export async function checkConcordiumClaimAvailability({ tag, controller, identityType = 'human', signal }) {
-  const response = await fetch('/api/concordium/v2/claim-permit', {
+export async function checkConcordiumClaimAvailability({ tag, controller, identityType = 'human', resolverVersion = getConfiguredConcordiumResolverVersion(), signal }) {
+  const endpoint = resolverVersion === 'v3'
+    ? '/api/concordium/v3/claim-permit'
+    : '/api/concordium/v2/claim-permit';
+  const response = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     cache: 'no-store',
@@ -259,9 +292,11 @@ export async function checkConcordiumClaimAvailability({ tag, controller, identi
 
 /** Finalize a claim in the shared NairaTag database after Testnet resolution is confirmed. */
 export async function confirmConcordiumTagClaim({ tag, controller, transactionHash, identityType = 'human', resolverVersion = 'v1', signal }) {
-  const endpoint = resolverVersion === 'v2'
-    ? '/api/concordium/v2/claim-confirm'
-    : '/api/concordium/claim-confirm';
+  const endpoint = resolverVersion === 'v3'
+    ? '/api/concordium/v3/claim-confirm'
+    : resolverVersion === 'v2'
+      ? '/api/concordium/v2/claim-confirm'
+      : '/api/concordium/claim-confirm';
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -336,11 +371,14 @@ function validateLinkAuthorization(authorization, tag, controller, contract, res
   const permitContractSubindex = Number(permit.contract?.subindex);
   const expectedTag = normalizeConcordiumTag(tag);
   const expiry = Date.parse(permit.expires_at);
-  const expectedDomain = resolverVersion === 'v2' ? V2_LINK_DOMAIN : LINK_DOMAIN;
-  const permitKind = resolverVersion === 'v2' ? identityTypeFromPermitKind(permit.kind) : null;
+  const structuredPermit = resolverVersion === 'v2' || resolverVersion === 'v3';
+  const expectedDomain = resolverVersion === 'v3'
+    ? V3_LINK_DOMAIN
+    : resolverVersion === 'v2' ? V2_LINK_DOMAIN : LINK_DOMAIN;
+  const permitKind = structuredPermit ? identityTypeFromPermitKind(permit.kind) : null;
   if (
     permit.domain !== expectedDomain
-    || (resolverVersion === 'v2' && (authorization.resolverVersion !== 'v2' || permitKind !== identityType || authorization.identityType !== identityType))
+    || (structuredPermit && (authorization.resolverVersion !== resolverVersion || permitKind !== identityType || authorization.identityType !== identityType))
     || permit.network !== TESTNET_ID
     || permit.tag !== expectedTag
     || permit.controller !== controller
@@ -387,7 +425,7 @@ export async function submitConcordiumTagLink({
 
   const resolverVersion = requestedResolverVersion || authorization?.resolverVersion || 'v1';
   const identityType = requestedIdentityType || authorization?.identityType || 'human';
-  if (resolverVersion !== 'v1' && resolverVersion !== 'v2') throw new Error('Unsupported Concordium resolver version.');
+  if (resolverVersion !== 'v1' && resolverVersion !== 'v2' && resolverVersion !== 'v3') throw new Error('Unsupported Concordium resolver version.');
   if (identityType !== 'human' && identityType !== 'agent') throw new Error('Choose a human or agent tag.');
   const cleanTag = normalizeConcordiumTag(tag);
   const controller = AccountAddress.toBase58(AccountAddress.fromBase58(String(session.account)));
@@ -396,7 +434,9 @@ export async function submitConcordiumTagLink({
   if (signal?.aborted) throw signal.reason || new DOMException('Aborted', 'AbortError');
 
   const normalized = validateLinkAuthorization(authorization, cleanTag, controller, contract, resolverVersion, identityType);
-  const contractNameValue = resolverVersion === 'v2' ? V2_CONTRACT_NAME : CONTRACT_NAME;
+  const contractNameValue = resolverVersion === 'v3'
+    ? V3_CONTRACT_NAME
+    : resolverVersion === 'v2' ? V2_CONTRACT_NAME : CONTRACT_NAME;
   const contractName = ContractName.fromString(contractNameValue);
   const receiveName = ReceiveName.fromString(contractNameValue + '.' + LINK_RECEIVE_NAME);
   const entrypoint = EntrypointName.fromString(LINK_RECEIVE_NAME);
@@ -461,7 +501,7 @@ export async function submitConcordiumTagLink({
     if (
       prepared.operation !== 'claim' ||
       prepared.resolverVersion !== resolverVersion ||
-      (resolverVersion === 'v2' && prepared.identityType !== identityType) ||
+      ((resolverVersion === 'v2' || resolverVersion === 'v3') && prepared.identityType !== identityType) ||
       prepared.network !== 'testnet' ||
       prepared.resolverNetwork !== TESTNET_ID ||
       prepared.sender !== controller ||
@@ -535,7 +575,10 @@ export async function submitConcordiumTagLink({
     );
   }
 
-  const finalized = await rpc.waitForTransactionFinalization(transactionHash, 120_000);
+  const finalized = await rpc.waitForTransactionFinalization(
+    TransactionHash.fromHexString(String(transactionHash)),
+    120_000,
+  );
   if (finalized?.summary?.transactionType !== 'update') {
     throw new Error('The link transaction did not finalize successfully on Concordium Testnet.');
   }
@@ -549,7 +592,7 @@ export async function submitConcordiumTagLink({
     tag: resolved.tag,
     accountAddress: resolved.accountAddress,
     transactionHash: String(transactionHash),
-    explorerUrl: `${CONCORDIUM_TESTNET.explorer}/transaction/${encodeURIComponent(String(transactionHash))}`,
+    explorerUrl: concordiumTransactionExplorerUrl(transactionHash),
     contractAddress: contract.toString(),
     identityType,
     resolverVersion,

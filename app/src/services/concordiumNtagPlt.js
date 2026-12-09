@@ -1,6 +1,6 @@
 import { AccountAddress, AccountTransactionType, ConcordiumGRPCWebClient } from '@concordium/web-sdk';
 import * as PLT from '@concordium/web-sdk/plt';
-import { CONCORDIUM_TESTNET } from './concordiumAgentRegistry.js';
+import { CONCORDIUM_TESTNET, concordiumTransactionExplorerUrl } from './concordiumAgentRegistry.js';
 
 const TESTNET_GRPC_HOST = import.meta.env.VITE_CONCORDIUM_TESTNET_GRPC_HOST || 'https://grpc.testnet.concordium.com';
 const TESTNET_GRPC_PORT = Number(import.meta.env.VITE_CONCORDIUM_TESTNET_GRPC_PORT || 20000);
@@ -103,5 +103,5 @@ export async function transferConcordiumNtag({ session, recipient, amount }) {
     AccountTransactionType.TokenUpdate,
     payload,
   );
-  return { transactionHash, explorerUrl: `${CONCORDIUM_TESTNET.explorer}/transaction/${encodeURIComponent(transactionHash)}` };
+  return { transactionHash, explorerUrl: concordiumTransactionExplorerUrl(transactionHash) };
 }

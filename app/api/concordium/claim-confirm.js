@@ -62,7 +62,7 @@ export default async function handler(req, res) {
       accountAddress: controller,
       network: 'Concordium Testnet',
       transactionHash,
-      explorerUrl: 'https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=' + encodeURIComponent(transactionHash),
+      explorerUrl: 'https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=' + encodeURIComponent(transactionHash),
     });
   } catch (error) {
     const status = Number(error?.status) || 503;

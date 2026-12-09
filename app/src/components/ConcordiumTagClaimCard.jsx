@@ -3,7 +3,7 @@ import { AlertCircle, Bot, CheckCircle2, ExternalLink, LoaderCircle, ShieldCheck
 import { checkConcordiumClaimAvailability, confirmConcordiumTagClaim, getConcordiumClaimForAccount, normalizeConcordiumTag, requestConcordiumClaimPermit, submitConcordiumTagLink } from '../services/concordiumTagResolver.js';
 import { CONCORDIUM_WALLET_SESSION_EVENT, connectConcordiumTestnetWallet, getActiveConcordiumWallet } from '../services/concordiumWallet.js';
 import { CONCORDIUM_TESTNET, confirmConcordiumAgentTagRegistration, submitConcordiumAgentTagRegistration } from '../services/concordiumAgentRegistry.js';
-import { isConcordiumResolverV2Configured } from '../services/concordiumTagResolver.js';
+import { getConfiguredConcordiumResolverVersion } from '../services/concordiumTagResolver.js';
 
 const panelStyle = {
   padding: '15px',
@@ -66,8 +66,8 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
   const [pendingRegistrationHash, setPendingRegistrationHash] = useState('');
   const [identityType, setIdentityType] = useState('human');
   const [claimEligibility, setClaimEligibility] = useState(null);
-  const v2Enabled = isConcordiumResolverV2Configured();
-  const resolverVersion = v2Enabled ? 'v2' : 'v1';
+  const resolverVersion = getConfiguredConcordiumResolverVersion();
+  const identityAwareResolverEnabled = resolverVersion !== 'v1';
 
   useEffect(() => {
     const syncWalletSession = () => setSession(getActiveConcordiumWallet());
@@ -78,7 +78,7 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
 
   useEffect(() => {
     let active = true;
-    if (!canClaim || !v2Enabled) {
+    if (!canClaim || !identityAwareResolverEnabled) {
       setClaimEligibility(null);
       return () => { active = false; };
     }
@@ -96,7 +96,7 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
         if (active) setClaimEligibility({ status: 'unavailable', error: error?.message || 'Could not check claim eligibility.' });
       });
     return () => { active = false; };
-  }, [canClaim, identityType, session?.account, tag, v2Enabled]);
+  }, [canClaim, identityType, session?.account, tag, identityAwareResolverEnabled]);
 
   const checkPendingAgentRegistration = async (claimRecord, transactionHash) => {
     setAgentRegistrationBusy(true);
@@ -222,7 +222,7 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
         setSession(activeSession);
       }
 
-      if (identityType === 'human' && !v2Enabled) {
+      if (identityType === 'human' && !identityAwareResolverEnabled) {
         try {
           const existingClaim = await getConcordiumClaimForAccount(activeSession.account);
           if (existingClaim) {
@@ -238,7 +238,7 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
         return;
       }
       const cleanTag = normalizeConcordiumTag(tag);
-      if (v2Enabled) {
+      if (identityAwareResolverEnabled) {
         const eligibility = await checkConcordiumClaimAvailability({
           tag: cleanTag,
           controller: activeSession.account,
@@ -371,7 +371,7 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
         </div>
       )}
 
-      {v2Enabled && canClaim && (
+      {identityAwareResolverEnabled && canClaim && (
         <div style={{ marginTop: 14 }}>
           <div style={{ marginBottom: 7, color: 'var(--text-muted, #64748b)', fontSize: 10, fontWeight: 750, letterSpacing: '0.08em', textTransform: 'uppercase' }}>
             Claim as
@@ -383,7 +383,7 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
         </div>
       )}
 
-      {v2Enabled && canClaim && (
+      {identityAwareResolverEnabled && canClaim && (
         <div role="status" aria-live="polite" style={{ marginTop: 9, color: claimEligibility?.status === 'blocked' || claimEligibility?.status === 'unavailable' ? '#b42318' : 'var(--text-muted, #64748b)', fontSize: 11, lineHeight: 1.4 }}>
           {!session?.account || claimEligibility?.status === 'connect'
             ? 'Connect with the Concordium Wallet button in the header to check this account.'

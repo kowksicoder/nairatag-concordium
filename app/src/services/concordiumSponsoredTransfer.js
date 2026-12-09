@@ -6,8 +6,8 @@ import {
 } from '@concordium/web-sdk';
 import { Transaction } from '@concordium/web-sdk/transactions';
 import * as PLT from '@concordium/web-sdk/plt';
-import { CONCORDIUM_TESTNET } from './concordiumAgentRegistry.js';
-import { normalizeConcordiumTag, resolveConcordiumTag } from './concordiumTagResolver.js';
+import { CONCORDIUM_TESTNET, concordiumTransactionExplorerUrl } from './concordiumAgentRegistry.js';
+import { getConfiguredConcordiumResolverVersion, normalizeConcordiumTag, resolveConcordiumTag } from './concordiumTagResolver.js';
 
 const TESTNET_GRPC_HOST = 'https://grpc.testnet.concordium.com';
 const TESTNET_GRPC_PORT = 20000;
@@ -88,12 +88,16 @@ export async function sendConcordiumTagPayment({ session, senderTag, tag, amount
   }
 
   const sender = AccountAddress.toBase58(AccountAddress.fromBase58(session.account));
-  const resolvedSender = await resolveConcordiumTag(cleanSenderTag);
+  const resolverVersion = getConfiguredConcordiumResolverVersion();
+  const resolvedSender = await resolveConcordiumTag(cleanSenderTag, { resolverVersion });
   if (!resolvedSender?.accountAddress || AccountAddress.toBase58(AccountAddress.fromBase58(resolvedSender.accountAddress)) !== sender) {
     throw new Error(`Your tag ₦${cleanSenderTag.toUpperCase()} is not linked to this Concordium wallet.`);
   }
-  const resolved = await resolveConcordiumTag(cleanTag);
+  const resolved = await resolveConcordiumTag(cleanTag, { resolverVersion });
   if (!resolved?.accountAddress) throw new Error(`₦${cleanTag.toUpperCase()} is not linked to a Concordium Testnet account.`);
+  if (resolvedSender.contractAddress !== resolved.contractAddress) {
+    throw new Error('Your tag and the recipient tag resolved through different Concordium contracts. Refresh and check the resolver configuration.');
+  }
   const recipient = AccountAddress.toBase58(AccountAddress.fromBase58(resolved.accountAddress));
   if (sender === recipient) throw new Error('You cannot send to the same Concordium account.');
 
@@ -101,12 +105,14 @@ export async function sendConcordiumTagPayment({ session, senderTag, tag, amount
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     cache: 'no-store',
-    body: JSON.stringify({ sender, senderTag: cleanSenderTag, tag: cleanTag, asset, amount: cleanAmount }),
+    body: JSON.stringify({ sender, senderTag: cleanSenderTag, tag: cleanTag, asset, amount: cleanAmount, resolverVersion }),
   });
   const result = await readApiResult(response);
   if (
     result.operation !== 'transfer' ||
     result.network !== 'testnet' ||
+    result.resolverVersion !== resolverVersion ||
+    result.resolverContract !== resolved.contractAddress ||
     String(result.genesisHash || '').toLowerCase() !== CONCORDIUM_TESTNET.genesisHash.toLowerCase() ||
     result.sender !== sender ||
     result.senderTag !== cleanSenderTag ||
@@ -161,7 +167,7 @@ export async function sendConcordiumTagPayment({ session, senderTag, tag, amount
 
   return {
     transactionHash: cleanHash,
-    explorerUrl: `${CONCORDIUM_TESTNET.explorer}/transaction/${encodeURIComponent(cleanHash)}`,
+    explorerUrl: concordiumTransactionExplorerUrl(cleanHash),
     network: 'Concordium Testnet',
     sender,
     recipient,

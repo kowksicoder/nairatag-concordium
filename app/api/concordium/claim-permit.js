@@ -20,6 +20,13 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return send(res, 405, { ok: false, error: 'Method not allowed.' });
 
   try {
+    if (String(process.env.CONCORDIUM_RESOLVER_V3_INDEX || '').trim()
+      || String(process.env.CONCORDIUM_RESOLVER_V2_INDEX || '').trim()) {
+      return send(res, 409, {
+        ok: false,
+        error: 'This deployment is using a newer Concordium resolver for new tag claims. Refresh the app and check its resolver configuration.',
+      });
+    }
     const body = parseBody(req.body);
     const tag = normalizeTag(body.tag);
     const controller = normalizeAccount(body.controller);

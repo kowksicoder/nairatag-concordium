@@ -222,7 +222,7 @@ import RewardsPage, { GoldenVoucherModal, LuckyWheelModal, ReferralModal } from 
 import ConcordiumNtagRewards from './components/ConcordiumNtagRewards.jsx';
 import NotificationLayer from './components/NotificationLayer.jsx';
 import { CONCORDIUM_SITE, activeSiteNetworkLabel } from './config/siteMode.js';
-import { CONCORDIUM_TESTNET, fetchConcordiumHumanProofStatus, sendConcordiumCcdPayment } from './services/concordiumAgentRegistry.js';
+import { CONCORDIUM_TESTNET, concordiumTransactionExplorerUrl, fetchConcordiumHumanProofStatus, sendConcordiumCcdPayment } from './services/concordiumAgentRegistry.js';
 import { CONCORDIUM_WALLET_SESSION_EVENT, connectConcordiumTestnetWallet, getActiveConcordiumWallet } from './services/concordiumWallet.js';
 import ConcordiumAgentIdentityPanel from './components/ConcordiumAgentIdentityPanel.jsx';
 import ConcordiumHumanVerificationBadge from './components/ConcordiumHumanVerificationBadge.jsx';
@@ -524,11 +524,12 @@ function ArcAppShell() {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
 
-  // Navigation: 'chat' (Home) | 'claim' | 'tasks' | 'agents' | 'pay' | 'chat' | 'faq' | 'rewards'
+  // The Concordium Swap page keeps the internal 'pay' tab for compatibility with existing links.
   const VALID_TABS = ['claim', 'tasks', 'agents', 'pay', 'chat', 'faq', 'rewards', 'profile'];
   const [mainTab, setMainTabState] = useState(() => {
     try {
-      const hash = window.location.hash.replace('#', '').toLowerCase();
+      const hash = window.location.hash.replace('#', '').toLowerCase().split('?')[0];
+      if (hash === 'swap') return 'pay';
       if (hash === 'bookings' || hash === 'services') {
         return 'tasks';
       }
@@ -542,7 +543,7 @@ function ArcAppShell() {
   const setMainTab = useCallback((tab) => {
     setMainTabState(tab);
     try {
-      window.location.hash = tab;
+      window.location.hash = tab === 'pay' ? 'swap' : tab;
     } catch { }
   }, []);
 
@@ -550,10 +551,11 @@ function ArcAppShell() {
     const handleHash = () => {
       try {
         const hash = window.location.hash.replace('#', '').toLowerCase();
-        if (hash === 'bookings' || hash === 'services') {
+        const route = hash.split('?')[0];
+        if (route === 'bookings' || route === 'services') {
           setMainTabState('tasks');
           setTasksTabSection('bookings');
-        } else if (hash.startsWith('chat')) {
+        } else if (route.startsWith('chat')) {
           setMainTabState('chat');
           const agentParam = new URLSearchParams(window.location.hash.split('?')[1] || '').get('agent');
           if (agentParam && chatAgents.length) {
@@ -563,8 +565,10 @@ function ArcAppShell() {
               setIsChatConversationOpen(true);
             }
           }
-        } else if (VALID_TABS.includes(hash)) {
-          setMainTabState(hash);
+        } else if (route === 'swap' || route === 'pay') {
+          setMainTabState('pay');
+        } else if (VALID_TABS.includes(route)) {
+          setMainTabState(route);
         }
       } catch { }
     };
@@ -1697,6 +1701,21 @@ function ArcAppShell() {
   const [resolution, setResolution] = useState({ loading: false, data: null, error: null });
   const [isSending, setIsSending] = useState(false);
   const [sendError, setSendError] = useState(null);
+
+  useEffect(() => {
+    const applySwapRecipient = () => {
+      const [route, query = ''] = window.location.hash.replace(/^#/, '').split('?');
+      if (!['pay', 'swap'].includes(route.toLowerCase())) return;
+      const params = new URLSearchParams(query);
+      const recipient = params.get('recipient');
+      const amount = params.get('amount');
+      if (recipient) setRecipientInput(recipient);
+      if (amount) setAmountInput(amount);
+    };
+    applySwapRecipient();
+    window.addEventListener('hashchange', applySwapRecipient);
+    return () => window.removeEventListener('hashchange', applySwapRecipient);
+  }, []);
 
   // Claim Tag State
   const [claimInput, setClaimInput] = useState('');
@@ -3726,7 +3745,7 @@ function ArcAppShell() {
             onClick={() => setMainTab('pay')}
           >
             <Send size={14} />
-            <span>Pay</span>
+            <span>{IS_CONCORDIUM_SITE ? 'Swap' : 'Pay'}</span>
           </button>
           <button
             type="button"
@@ -4067,8 +4086,8 @@ function ArcAppShell() {
                   <Send size={18} />
                 </div>
                 <div className="mobile-nav-text">
-                  <span className="mobile-nav-title">Pay</span>
-                  <span className="mobile-nav-desc">{IS_CONCORDIUM_SITE ? 'Agent payment integration is not enabled' : 'Send to ₦Tag, USD₮ ⇄ cNGN'}</span>
+                  <span className="mobile-nav-title">{IS_CONCORDIUM_SITE ? 'Swap' : 'Pay'}</span>
+                  <span className="mobile-nav-desc">{IS_CONCORDIUM_SITE ? 'Send CCD or supported tokens tag-to-tag' : 'Send to ₦Tag, USD₮ ⇄ cNGN'}</span>
                 </div>
                 {mainTab === 'pay' && <span className="mobile-nav-active-pill">Active</span>}
               </button>
@@ -4783,10 +4802,10 @@ function ArcAppShell() {
             <article className="account-wallet-card" style={{ maxWidth: '640px', margin: '0 auto' }}>
               <span className="account-dashboard-eyebrow">CONCORDIUM TESTNET</span>
               <h1 id="concordium-tasks-title" style={{ margin: '8px 0' }}>Tasks and bounties</h1>
-              <p style={{ margin: '0 0 16px' }}>Task listings and bounty payments are not enabled in this Concordium deployment. Explore published Agent Cards or use Concordium Pay.</p>
+              <p style={{ margin: '0 0 16px' }}>Task listings and bounty payments are not enabled in this Concordium deployment. Explore published Agent Cards or use Concordium Swap to send CCD tag-to-tag.</p>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                 <button type="button" className="btn-action-primary" onClick={() => setMainTab('agents')}><Bot size={15} /> Browse Agent Cards</button>
-                <button type="button" className="quick-chip-btn" onClick={() => setMainTab('pay')}><Send size={15} /> Open Concordium Pay</button>
+                <button type="button" className="quick-chip-btn" onClick={() => setMainTab('pay')}><Send size={15} /> Open Concordium Swap</button>
               </div>
             </article>
           </section>
@@ -4940,7 +4959,7 @@ function ArcAppShell() {
                               {selectedTask.payoutHash && (
                                 <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', marginBottom: '10px', wordBreak: 'break-all' }}>
                                   Tx Hash: {selectedTask.payoutToken === 'CCD' ? (
-                                    <a href={`https://testnet.ccdscan.io/transaction/${selectedTask.payoutHash}`} target="_blank" rel="noopener noreferrer" style={{ color: '#0d9488', textDecoration: 'underline', fontWeight: 600 }}>
+                                    <a href={concordiumTransactionExplorerUrl(selectedTask.payoutHash)} target="_blank" rel="noopener noreferrer" style={{ color: '#0d9488', textDecoration: 'underline', fontWeight: 600 }}>
                                       {selectedTask.payoutHash} (Concordium Testnet · EU AI Act Art. 12)
                                     </a>
                                   ) : (
@@ -5608,10 +5627,10 @@ function ArcAppShell() {
             <article className="account-wallet-card" style={{ maxWidth: '640px', margin: '0 auto' }}>
               <span className="account-dashboard-eyebrow">CONCORDIUM TESTNET</span>
               <h1 id="concordium-chat-title" style={{ margin: '8px 0' }}>Agent messaging</h1>
-              <p style={{ margin: '0 0 16px' }}>Messaging is not enabled in this Concordium deployment. You can browse registered Agent Cards and send CCD with Concordium Pay.</p>
+              <p style={{ margin: '0 0 16px' }}>Messaging is not enabled in this Concordium deployment. You can browse registered Agent Cards and send CCD tag-to-tag with Concordium Swap.</p>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                 <button type="button" className="btn-action-primary" onClick={() => setMainTab('agents')}><Bot size={15} /> Browse Agent Cards</button>
-                <button type="button" className="quick-chip-btn" onClick={() => setMainTab('pay')}><Send size={15} /> Open Concordium Pay</button>
+                <button type="button" className="quick-chip-btn" onClick={() => setMainTab('pay')}><Send size={15} /> Open Concordium Swap</button>
               </div>
             </article>
           </section>
@@ -6437,12 +6456,12 @@ function ArcAppShell() {
             type="button"
             className={`mobile-footer-item ${mainTab === 'pay' ? 'active' : ''}`}
             onClick={() => setMainTab('pay')}
-            aria-label="Pay"
+            aria-label={IS_CONCORDIUM_SITE ? 'Swap' : 'Pay'}
           >
             <div className="mobile-footer-icon-wrap">
               <Send size={22} strokeWidth={mainTab === 'pay' ? 2.4 : 1.8} />
             </div>
-            <span className="mobile-footer-label">Pay</span>
+            <span className="mobile-footer-label">{IS_CONCORDIUM_SITE ? 'Swap' : 'Pay'}</span>
           </button>
 
 

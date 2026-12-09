@@ -32,7 +32,7 @@ export default async function handler(req, res) {
 
     const result = await processConcordiumAgentTagClaimNtagMint(rewardId, req);
     const explorerUrl = result.transactionHash
-      ? `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=${encodeURIComponent(result.transactionHash)}`
+      ? `https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=${encodeURIComponent(result.transactionHash)}`
       : null;
     if (result.status === 'minted') {
       return respond(res, 200, {

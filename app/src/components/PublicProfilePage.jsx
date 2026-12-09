@@ -771,7 +771,7 @@ export default function PublicProfilePage({ rawHandle, type = 'agent' }) {
                 setTimeout(() => {
                   setPaySuccess(false);
                   setIsPayModalOpen(false);
-                  window.location.href = `/#pay?recipient=${encodeURIComponent(cleanTag)}&amount=${payAmount}`;
+                  window.location.href = `/#swap?recipient=${encodeURIComponent(cleanTag)}&amount=${payAmount}`;
                 }, 1200);
               }}
               style={{

@@ -23,6 +23,12 @@ export default async function handler(req, res) {
 
   try {
     const body = parseBody(req.body);
+    if (String(process.env.CONCORDIUM_RESOLVER_V3_INDEX || '').trim()) {
+      return send(res, 409, {
+        ok: false,
+        error: 'This deployment is using the Concordium V3 resolver for new tag claims. Refresh the app and check its resolver configuration.',
+      });
+    }
     if (body.action === 'availability') {
       const tag = normalizeTag(body.tag);
       const controller = normalizeAccount(body.controller);

@@ -936,7 +936,7 @@ export default function RewardsPage({
       body: 'Your discount voucher will be automatically applied to your next transfer.',
       type: 'reward',
       actionLabel: 'Send USDC',
-      url: '/#pay',
+      url: '/#swap',
     });
   };
 

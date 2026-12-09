@@ -23,7 +23,8 @@ import { ConcordiumGRPCNodeClient } from '@concordium/web-sdk/nodejs';
 import { credentials } from '@grpc/grpc-js';
 import { createHash, createHmac, createPublicKey, randomUUID, verify as verifyBytes } from 'node:crypto';
 import { RESOLVER_MODULE_SCHEMA_BASE64 } from '../../server/concordium/_resolver-schema.js';
-import { getResolverV2TagRecord, validateAndSerializeV2ClaimAuthorization } from '../../server/concordium/_claim-v2-common.js';
+import { getResolverV2Contract, getResolverV2TagRecord, validateAndSerializeV2ClaimAuthorization } from '../../server/concordium/_claim-v2-common.js';
+import { getResolverV3Contract, getResolverV3TagRecord, validateAndSerializeV3ClaimAuthorization } from '../../server/concordium/_claim-v3-common.js';
 import { buildNativeAgentRegistration } from '../../server/concordium/_agent-tag-registry.js';
 
 const TESTNET_GENESIS_HASH = '4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796';
@@ -97,7 +98,47 @@ function grpcClient() {
   );
 }
 
-async function resolveTagOnTestnet(client, tag) {
+function configuredResolverVersion() {
+  if (String(process.env.CONCORDIUM_RESOLVER_V3_INDEX || '').trim()) return 'v3';
+  return String(process.env.CONCORDIUM_RESOLVER_V2_INDEX || '').trim() ? 'v2' : 'v1';
+}
+
+function configuredResolverContractId(resolverVersion) {
+  if (resolverVersion === 'v3') {
+    const { index, subindex } = getResolverV3Contract();
+    return `${index}.${subindex}`;
+  }
+  if (resolverVersion === 'v2') {
+    const { index, subindex } = getResolverV2Contract();
+    return `${index}.${subindex}`;
+  }
+  const index = Number(process.env.CONCORDIUM_RESOLVER_INDEX);
+  const subindex = Number(process.env.CONCORDIUM_RESOLVER_SUBINDEX || '0');
+  if (!Number.isSafeInteger(index) || index < 0 || !Number.isSafeInteger(subindex) || subindex < 0) {
+    throw httpError(503, 'The Concordium Testnet tag resolver is not configured on the sponsor service.');
+  }
+  return `${index}.${subindex}`;
+}
+
+async function resolveTagOnTestnet(client, tag, resolverVersion = 'v1') {
+  if (resolverVersion === 'v3') {
+    const record = await getResolverV3TagRecord(tag, client);
+    if (!record?.recipient) {
+      throw httpError(404, `₦${tag.toUpperCase()} is not linked to a Concordium Testnet account.`);
+    }
+    try { return AccountAddress.fromBase58(record.recipient); }
+    catch { throw httpError(502, 'The Concordium V3 resolver returned an invalid account address.'); }
+  }
+  if (resolverVersion === 'v2') {
+    const record = await getResolverV2TagRecord(tag, client);
+    if (!record?.recipient) {
+      throw httpError(404, `₦${tag.toUpperCase()} is not linked to a Concordium Testnet account.`);
+    }
+    try { return AccountAddress.fromBase58(record.recipient); }
+    catch { throw httpError(502, 'The Concordium V2 resolver returned an invalid account address.'); }
+  }
+  if (resolverVersion !== 'v1') throw httpError(400, 'Choose a supported Concordium resolver version.');
+
   const index = Number(process.env.CONCORDIUM_RESOLVER_INDEX);
   const subindex = Number(process.env.CONCORDIUM_RESOLVER_SUBINDEX || '0');
   if (!Number.isSafeInteger(index) || index < 0 || !Number.isSafeInteger(subindex) || subindex < 0) {
@@ -424,6 +465,54 @@ async function buildSponsoredClaimV2(client, { sender, tag, identityType, author
   });
 }
 
+async function buildSponsoredClaimV3(client, { sender, tag, identityType, authorization }) {
+  const verified = validateAndSerializeV3ClaimAuthorization({
+    tag,
+    sender: AccountAddress.toBase58(sender),
+    identityType,
+    authorization,
+  });
+  await requireActiveClaimReservation({ tag, ...verified });
+
+  const existing = await getResolverV3TagRecord(tag, client);
+  if (existing) throw httpError(409, 'This tag is already linked on the Concordium V3 resolver.');
+
+  const contract = verified.contract;
+  const method = ReceiveName.fromString('nairatag_resolver_v3.link_tag');
+  const [simulation, nonce, senderInfo] = await Promise.all([
+    client.invokeContract({
+      invoker: sender,
+      contract,
+      amount: CcdAmount.zero(),
+      method,
+      parameter: verified.parameter,
+      energy: Energy.create(2_000_000),
+    }),
+    client.getNextAccountNonce(sender),
+    client.getAccountInfo(sender).catch(() => null),
+  ]);
+  if (!senderInfo) throw httpError(404, 'The Concordium Testnet sender account is not active.');
+  if (!simulation || simulation.tag !== 'success') {
+    throw httpError(409, 'Concordium rejected this V3 claim during sponsor-side simulation. Request a fresh claim authorization.');
+  }
+  const usedEnergy = simulation.usedEnergy?.value;
+  if (typeof usedEnergy !== 'bigint' || usedEnergy < 0n || usedEnergy > 1_800_000n) {
+    throw httpError(502, 'Concordium returned an invalid V3 claim fee estimate.');
+  }
+
+  const executionEnergy = Energy.create(usedEnergy + usedEnergy / 5n + 2_000n);
+  return Transaction.updateContract({
+    address: contract,
+    amount: CcdAmount.zero(),
+    receiveName: method,
+    message: verified.parameter,
+  }, executionEnergy).addMetadata({
+    sender,
+    nonce: nonce.nonce,
+    expiry: TransactionExpiry.futureMinutes(5),
+  });
+}
+
 async function buildSponsoredNativeAgentRegistration(client, { sender, tag }) {
   const registration = await buildNativeAgentRegistration({
     tag,
@@ -567,19 +656,23 @@ export default async function handler(req, res) {
           tokenId: agentRegistration.tokenId,
           transactionHash: agentRegistration.transactionHash || null,
           explorerUrl: agentRegistration.transactionHash
-            ? `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=${encodeURIComponent(agentRegistration.transactionHash)}`
+            ? `https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=${encodeURIComponent(agentRegistration.transactionHash)}`
             : null,
         });
       }
     } else if (operation === 'claim') {
       tag = normalizeTag(body.tag);
       resolverVersion = String(body.resolverVersion || body.authorization?.resolverVersion || 'v1').toLowerCase();
-      if (resolverVersion === 'v2') {
+      if (resolverVersion !== configuredResolverVersion()) {
+        throw httpError(409, 'The claim page and sponsor service use different Concordium resolver versions. Refresh the app and check the resolver configuration.');
+      }
+      if (resolverVersion === 'v3' || resolverVersion === 'v2') {
         identityType = String(body.identityType || body.authorization?.identityType || '').toLowerCase();
         if (identityType !== 'human' && identityType !== 'agent') {
-          throw httpError(400, 'Choose a human or agent tag for the V2 claim.');
+          throw httpError(400, `Choose a human or agent tag for the ${resolverVersion.toUpperCase()} claim.`);
         }
-        sponsorable = await buildSponsoredClaimV2(client, {
+        const buildClaim = resolverVersion === 'v3' ? buildSponsoredClaimV3 : buildSponsoredClaimV2;
+        sponsorable = await buildClaim(client, {
           sender,
           tag,
           identityType,
@@ -595,18 +688,21 @@ export default async function handler(req, res) {
         throw httpError(400, 'Choose a supported Concordium resolver version.');
       }
     } else {
-      resolverVersion = 'v1';
+      resolverVersion = String(body.resolverVersion || configuredResolverVersion()).toLowerCase();
+      if (resolverVersion !== configuredResolverVersion()) {
+        throw httpError(409, 'The Swap page and sponsor service use different Concordium resolver versions. Refresh the app and check the resolver configuration.');
+      }
       senderTag = normalizeTag(body.senderTag);
       tag = normalizeTag(body.tag);
       amount = normalizeAmount(body.amount);
       asset = String(body.asset || '').toUpperCase();
       if (asset !== 'CCD' && asset !== 'USDT') throw httpError(400, 'Choose CCD or USDT.');
 
-      const resolvedSender = await resolveTagOnTestnet(client, senderTag);
+      const resolvedSender = await resolveTagOnTestnet(client, senderTag, resolverVersion);
       if (senderText !== AccountAddress.toBase58(resolvedSender)) {
         throw httpError(403, `NairaTag ${senderTag.toUpperCase()} is not linked to this sender account.`);
       }
-      recipient = await resolveTagOnTestnet(client, tag);
+      recipient = await resolveTagOnTestnet(client, tag, resolverVersion);
       if (senderText === AccountAddress.toBase58(recipient)) {
         throw httpError(400, 'You cannot send to your own Concordium account.');
       }
@@ -632,7 +728,11 @@ export default async function handler(req, res) {
       network: 'testnet',
       genesisHash: TESTNET_GENESIS_HASH,
       resolverNetwork: RESOLVER_TESTNET_ID,
-      ...(operation === 'claim' ? { resolverVersion, ...(identityType ? { identityType } : {}) } : {}),
+      ...(resolverVersion ? {
+        resolverVersion,
+        resolverContract: configuredResolverContractId(resolverVersion),
+        ...(identityType ? { identityType } : {}),
+      } : {}),
       ...(operation === 'agent_registration' ? {
         agentUri: agentRegistration.agentUri,
         metadataHash: agentRegistration.metadataHash,
