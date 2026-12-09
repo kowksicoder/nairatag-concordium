@@ -3820,14 +3820,14 @@ function ArcAppShell() {
             <Sparkles size={14} />
             <span>Claim ₦Tag</span>
           </button>
-          <button
+          {false && <button
             type="button"
             className={`nav-tab-btn ${mainTab === 'tasks' ? 'active' : ''}`}
             onClick={() => setMainTab('tasks')}
           >
             <Briefcase size={14} />
             <span>Tasks</span>
-          </button>
+          </button>}
           <button
             type="button"
             className={`nav-tab-btn ${mainTab === 'agents' ? 'active' : ''}`}
@@ -4138,7 +4138,7 @@ function ArcAppShell() {
                 {mainTab === 'claim' && <span className="mobile-nav-active-pill">Active</span>}
               </button>
 
-              <button
+              {false && <button
                 type="button"
                 className={`mobile-nav-link ${mainTab === 'tasks' ? 'active' : ''}`}
                 onClick={() => {
@@ -4154,7 +4154,7 @@ function ArcAppShell() {
                   <span className="mobile-nav-desc">{IS_CONCORDIUM_SITE ? 'Task and bounty features are not enabled here' : 'Onchain tasks, milestone rewards & points'}</span>
                 </div>
                 {mainTab === 'tasks' && <span className="mobile-nav-active-pill">Active</span>}
-              </button>
+              </button>}
 
               <button
                 type="button"
@@ -4901,7 +4901,7 @@ function ArcAppShell() {
         {/* ───────────────────────────────────────────────────────────────────
             TAB: TASKS & BOUNTIES (MATCHING AGENTS PAGE LAYOUT & DESIGN)
             ─────────────────────────────────────────────────────────────────── */}
-        {IS_CONCORDIUM_SITE && mainTab === 'tasks' && (
+        {false && IS_CONCORDIUM_SITE && mainTab === 'tasks' && (
           <section className="agents-page-container" aria-labelledby="concordium-tasks-title">
             <div style={{ maxWidth: 880, margin: '0 auto', display: 'grid', gap: 14 }}>
               <article className="account-wallet-card">
@@ -6624,7 +6624,7 @@ function ArcAppShell() {
           </button>
 
           {/* 2. Tasks */}
-          <button
+          {false && <button
             type="button"
             className={`mobile-footer-item ${mainTab === 'tasks' ? 'active' : ''}`}
             onClick={() => setMainTab('tasks')}
@@ -6646,7 +6646,7 @@ function ArcAppShell() {
               </svg>
             </div>
             <span className="mobile-footer-label">Tasks</span>
-          </button>
+          </button>}
 
           {/* 3. Agents (with Purple Pill Badge "8") */}
           <button
