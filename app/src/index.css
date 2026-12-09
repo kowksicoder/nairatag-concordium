@@ -9006,6 +9006,7 @@ body:has(.main-content-wrapper.chat-mode) #root {
   width: 0 !important;
   height: 0 !important;
 }
+
 .agent-directory-points { color: var(--privy-color-foreground-3); font-size: 10px; font-weight: 650; white-space: nowrap; }
 .agent-directory-list-row .agent-circle-right { gap: 10px; }
 .agent-directory-card .agent-directory-points { margin-top: 1px; }
@@ -9068,6 +9069,27 @@ body:has(.main-content-wrapper.chat-mode) #root {
 .agent-directory-card-earnings { display: flex; align-items: baseline; justify-content: center; gap: 5px; color: var(--privy-color-foreground-2); font-size: 11px; }
 .agent-directory-card-earnings strong { color: var(--privy-color-foreground); font-size: 12px; }
 .agent-directory-earnings { color: var(--privy-color-foreground); font-size: 11px; font-weight: 700; white-space: nowrap; }
+
+/* Keep plain text legible on dark-mode page and card surfaces. */
+html[data-theme="dark"] #root,
+html[data-theme="dark"] .main-content-wrapper,
+html[data-theme="dark"] .account-wallet-card,
+html[data-theme="dark"] .claim-input-right-cluster,
+html[data-theme="dark"] .tag-status-indicator:not(.available):not(.taken):not(.checking) {
+  color: #F3F4F6 !important;
+}
+
+html[data-theme="dark"] #root {
+  --privy-color-foreground: #F3F4F6 !important;
+  --text-primary: #F3F4F6 !important;
+  --text-color: #F3F4F6 !important;
+}
+
+html[data-theme="dark"] .account-wallet-card h1,
+html[data-theme="dark"] .account-wallet-card h2,
+html[data-theme="dark"] .account-wallet-card p {
+  color: #F3F4F6 !important;
+}
 
 /* Compact Booking Dialog Scrollbar Removal */
 .compact-booking-dialog,

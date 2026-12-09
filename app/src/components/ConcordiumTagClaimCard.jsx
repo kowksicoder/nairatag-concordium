@@ -41,7 +41,7 @@ function identityChoiceStyle(selected, disabled) {
     border: selected ? '1.5px solid #0f766e' : '1px solid var(--border-color, rgba(15, 23, 42, 0.13))',
     borderRadius: 13,
     background: selected ? 'rgba(15, 118, 110, 0.08)' : 'var(--surface-1, #fff)',
-    color: 'var(--text-color, #0f172a)',
+    color: 'var(--privy-color-foreground, #0f172a)',
     textAlign: 'left',
     cursor: disabled ? 'not-allowed' : 'pointer',
     opacity: disabled ? 0.65 : 1,
