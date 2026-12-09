@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import agentClaimRewardHandler from '../api/concordium/agent-tag-claim-reward.js';
-import ntagRewardHandler from '../api/concordium/ntag-reward-claim.js';
+import { handleNtagRewardClaim } from '../server/concordium/_ntagRewardFlow.js';
+const agentClaimRewardHandler = handleNtagRewardClaim;
+const ntagRewardHandler = handleNtagRewardClaim;
 import { sendConcordiumCcdPayment } from '../src/services/concordiumAgentRegistry.js';
 import { assertVerifiedConcordiumTagPair } from '../src/services/concordiumIdentityGate.js';
 
