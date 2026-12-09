@@ -232,7 +232,7 @@ async function reserveSponsorSlot(sender, req) {
       },
       body: JSON.stringify({
         p_request_id: randomUUID(),
-        p_subject_account: sender,
+        p_sender_account: sender,
         p_requester_hash: requesterHash,
       }),
       signal: AbortSignal.timeout(8000),
