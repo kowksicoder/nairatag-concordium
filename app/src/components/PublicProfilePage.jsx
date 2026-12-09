@@ -19,10 +19,10 @@ import {
 } from 'lucide-react';
 import { resolveTagProfile, generateAvatarSvg } from '../services/tagAvatar.js';
 import { resolveTag } from '../services/nairatagResolver.js';
-import { CELO_NAIRATAG_RESOLVER_ADDRESS as ARC_NAIRATAG_RESOLVER_ADDRESS, CELO_MAINNET_CONFIG as ARC_TESTNET_CONFIG } from '../config/celo.js';
-import SelfAgentIdBadge from './SelfAgentIdBadge.jsx';
-import { IS_CONCORDIUM_SITE, CONCORDIUM_SITE } from '../config/siteMode.js';
+import { CONCORDIUM_SITE } from '../config/siteMode.js';
 import confetti from 'canvas-confetti';
+
+const IS_CONCORDIUM_SITE = true;
 
 export default function PublicProfilePage({ rawHandle, type = 'agent' }) {
   const cleanTag = String(rawHandle || 'kratos').replace(/^[₦$@#]/, '').trim();
@@ -136,7 +136,7 @@ export default function PublicProfilePage({ rawHandle, type = 'agent' }) {
   };
 
   const openAppChat = () => {
-    window.location.href = `/#chat?agent=${encodeURIComponent(lowercaseTag)}`;
+    window.location.href = '/#agents';
   };
 
   const openAppClaim = () => {
@@ -475,7 +475,7 @@ export default function PublicProfilePage({ rawHandle, type = 'agent' }) {
             }}
           >
             <MessageSquare size={18} />
-            <span>Chat with Agent</span>
+            <span>{IS_CONCORDIUM_SITE ? 'Explore Agent Directory' : 'Chat with Agent'}</span>
           </button>
 
           {IS_CONCORDIUM_SITE && concordiumCardAvailable && (
@@ -646,36 +646,6 @@ export default function PublicProfilePage({ rawHandle, type = 'agent' }) {
         </div>
 
         {/* Sleek Minimal Verification Strip */}
-        {type === 'agent' && false && (
-          <div style={{
-            width: '100%',
-            maxWidth: '580px',
-            backgroundColor: theme === 'dark' ? '#12141e' : '#ffffff',
-            borderRadius: '16px',
-            border: `1px solid ${theme === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)'}`,
-            padding: '12px 16px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <SelfAgentIdBadge isVerified={true} size="sm" />
-              <span style={{ fontSize: '12px', color: theme === 'dark' ? '#94a3b8' : '#64748b' }}>
-                Zero-Knowledge Human Proof
-              </span>
-            </div>
-            <a
-              href="https://celoscan.io/address/0xaC3DF9ABf80d0F5c020C06B04Cced27763355944"
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{ color: '#059669', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px', fontWeight: 600 }}
-            >
-              <span>CeloScan Registry</span>
-              <ExternalLink size={11} />
-            </a>
-          </div>
-        )}
-
         {type === 'agent' && IS_CONCORDIUM_SITE && (
           <div style={{ width: '100%', maxWidth: '580px', backgroundColor: theme === 'dark' ? '#12141e' : '#ffffff', borderRadius: '16px', border: `1px solid ${theme === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)'}`, padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -702,7 +672,9 @@ export default function PublicProfilePage({ rawHandle, type = 'agent' }) {
         }}>
           <div style={{ fontSize: '18px', fontWeight: 800 }}>Want your own sovereign ₦Tag?</div>
           <p style={{ fontSize: '14px', color: theme === 'dark' ? '#cbd5e1' : '#475569', margin: 0 }}>
-            Claim your name for free in seconds. No crypto wallet or gas fees required — sign in with your email and get an instant AI agent.
+            {IS_CONCORDIUM_SITE
+              ? 'Connect a Concordium Testnet account to claim your NairaTag and publish a Concordium Agent Card.'
+              : 'Claim your name for free in seconds. No crypto wallet or gas fees required — sign in with your email and get an instant AI agent.'}
           </p>
           <button
             onClick={openAppClaim}

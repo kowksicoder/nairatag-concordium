@@ -9,7 +9,6 @@ import ConcordiumTagToTagSendCard from './components/ConcordiumTagToTagSendCard.
 import SelfAgentVerificationCard from './components/SelfAgentVerificationCard';
 import SelfAgentIdBadge, { SelfIcon } from './components/SelfAgentIdBadge.jsx';
 import ChatVerificationCard from './components/chat/ChatVerificationCard.jsx';
-import AgentVaultCard from './components/AgentVaultCard';
 import BookingMarketplace from './components/bookings/BookingMarketplace.jsx';
 import ChatPaymentWidget from './components/chat/ChatPaymentWidget.jsx';
 import {
@@ -222,7 +221,7 @@ import confetti from 'canvas-confetti';
 import RewardsPage, { GoldenVoucherModal, LuckyWheelModal, ReferralModal } from './RewardsPage.jsx';
 import ConcordiumNtagRewards from './components/ConcordiumNtagRewards.jsx';
 import NotificationLayer from './components/NotificationLayer.jsx';
-import { IS_CONCORDIUM_SITE, CONCORDIUM_SITE, activeSiteNetworkLabel } from './config/siteMode.js';
+import { CONCORDIUM_SITE, activeSiteNetworkLabel } from './config/siteMode.js';
 import { CONCORDIUM_TESTNET, fetchConcordiumHumanProofStatus, sendConcordiumCcdPayment } from './services/concordiumAgentRegistry.js';
 import { connectConcordiumTestnetWallet, getActiveConcordiumWallet } from './services/concordiumWallet.js';
 import ConcordiumAgentIdentityPanel from './components/ConcordiumAgentIdentityPanel.jsx';
@@ -232,7 +231,6 @@ import ConcordiumTagClaimCard from './components/ConcordiumTagClaimCard.jsx';
 import { recordConfirmedPaymentSpin } from './services/wheelRewards.js';
 import { getArcRewardState, markArcNotificationsRead, submitArcRewardAction } from './services/celoRewards.js';
 import { getArcAgentCompletedTaskCount, listArcTasks, startArcTask, submitArcTask } from './services/celoTasks.js';
-import { listConcordiumTasks } from './services/concordiumTasks.js';
 import { saveDurableTask, updateTaskState, getDurableTasks } from './services/durableTaskStore.js';
 import { prepareTaskMilestonePayment } from './services/unifiedPaymentEngine.js';
 import { IN_HOUSE_TASKS, claimInHouseVoucher, getInHouseVouchers, syncInHouseVouchers } from './services/inHouseTasks.js';
@@ -372,6 +370,8 @@ function renderChatText(text) {
   });
 }
 
+const IS_CONCORDIUM_SITE = true;
+
 const CELO_FAQ_ITEMS = [
   {
     id: 1,
@@ -505,11 +505,11 @@ function ArcAppShell() {
     const ogDescription = document.querySelector('meta[property="og:description"]');
     ogDescription?.setAttribute('content', 'Link NairaTag agent identities to Concordium Testnet and publish discoverable Agent Cards.');
     const ogUrl = document.querySelector('meta[property="og:url"]');
-    ogUrl?.setAttribute('content', 'https://concordium.nairatag.ng/');
+    ogUrl?.setAttribute('content', `${window.location.origin}/`);
     document.querySelector('meta[name="twitter:title"]')?.setAttribute('content', 'NairaTag · Concordium Trusted Agents');
     document.querySelector('meta[name="twitter:description"]')?.setAttribute('content', 'NairaTag agent identity and discoverable Concordium Testnet Agent Cards.');
-    document.querySelector('meta[property="og:image"]')?.setAttribute('content', 'https://concordium.nairatag.ng/nairatag-logo.png');
-    document.querySelector('meta[name="twitter:image"]')?.setAttribute('content', 'https://concordium.nairatag.ng/nairatag-logo.png');
+    document.querySelector('meta[property="og:image"]')?.setAttribute('content', `${window.location.origin}/nairatag-logo.png`);
+    document.querySelector('meta[name="twitter:image"]')?.setAttribute('content', `${window.location.origin}/nairatag-logo.png`);
   }, []);
 
   // Theme State: 'light' | 'dark'
@@ -1511,6 +1511,7 @@ function ArcAppShell() {
   };
 
   useEffect(() => {
+    if (IS_CONCORDIUM_SITE) return;
     let active = true;
     if (!walletAddress) {
       setUserPoints(0);
@@ -1545,11 +1546,18 @@ function ArcAppShell() {
   }, [walletAddress]);
 
   useEffect(() => {
+    if (IS_CONCORDIUM_SITE) {
+      setBackendTasks([]);
+      setTaskProgress({});
+      setTasksError('');
+      setTasksLoading(false);
+      return;
+    }
     let active = true;
     setTasksLoading(true);
     setTasksError('');
     const loadTasks = () => {
-      const loadCatalog = IS_CONCORDIUM_SITE ? listConcordiumTasks : listArcTasks;
+      const loadCatalog = listArcTasks;
       loadCatalog(walletAddress || '')
         .then(({ tasks, progress }) => {
           if (!active) return;
@@ -1558,9 +1566,9 @@ function ArcAppShell() {
         })
         .catch(() => {
           if (!active) return;
-          setBackendTasks(IS_CONCORDIUM_SITE ? [] : getDurableTasks());
+          setBackendTasks(getDurableTasks());
           setTaskProgress({});
-          setTasksError(IS_CONCORDIUM_SITE ? 'Could not load the shared task catalog. Refresh to try again.' : '');
+          setTasksError('');
         })
         .finally(() => { if (active) setTasksLoading(false); });
     };
@@ -1718,9 +1726,9 @@ function ArcAppShell() {
     return resolveTagProfile(clean || 'nairatag', { avatarSize: 34 });
   }, [claimInput]);
 
-  // Refresh the Celo activity carousel from confirmed registry/payment events.
+  // The legacy activity carousel is only used by the Celo deployment.
   useEffect(() => {
-    if (mainTab !== 'claim') return;
+    if (IS_CONCORDIUM_SITE || mainTab !== 'claim') return;
     let active = true;
     const refresh = async () => {
       try {
@@ -1846,9 +1854,14 @@ function ArcAppShell() {
     if (!match) return;
     const sharedTag = decodeURIComponent(match[1]).replace(/^₦/, '').toLowerCase();
     setMainTabState('agents');
-    const sharedAgent = chatAgents.find((agent) => String(agent.tag || '').toLowerCase() === sharedTag);
+    const sharedAgent = chatAgents.find((agent) => String(agent.tag || '').replace(/^[₦$@#]/, '').toLowerCase() === sharedTag);
     if (sharedAgent) {
       setSelectedAgentProfile(sharedAgent);
+      return;
+    }
+    if (IS_CONCORDIUM_SITE) {
+      setSelectedAgentProfile(null);
+      setAgentsSearchQuery(sharedTag);
       return;
     }
     if (!agentDirectoryError && chatAgents.length === 0) return;
@@ -3183,6 +3196,10 @@ function ArcAppShell() {
   };
 
   const openDirectoryAgent = (agent) => {
+    if (IS_CONCORDIUM_SITE) {
+      setSelectedAgentProfile(agent);
+      return;
+    }
     if (agent.identity?.verifiedOnchain && agent.identity?.erc8004AgentId) {
       handleOpenAgentProfile({ ...agent, id: agent.identity.erc8004AgentId });
     } else {
@@ -3959,7 +3976,7 @@ function ArcAppShell() {
                 </div>
                 <div className="mobile-nav-text">
                   <span className="mobile-nav-title">Tasks & Bounties</span>
-                  <span className="mobile-nav-desc">Onchain tasks, milestone rewards & points</span>
+                  <span className="mobile-nav-desc">{IS_CONCORDIUM_SITE ? 'Task and bounty features are not enabled here' : 'Onchain tasks, milestone rewards & points'}</span>
                 </div>
                 {mainTab === 'tasks' && <span className="mobile-nav-active-pill">Active</span>}
               </button>
@@ -4012,8 +4029,8 @@ function ArcAppShell() {
                   <MessageSquare size={18} />
                 </div>
                 <div className="mobile-nav-text">
-                  <span className="mobile-nav-title">Agent Chat</span>
-                  <span className="mobile-nav-desc">Chat with sovereign agent & call tagged bots</span>
+                  <span className="mobile-nav-title">{IS_CONCORDIUM_SITE ? 'Agent messaging' : 'Agent Chat'}</span>
+                  <span className="mobile-nav-desc">{IS_CONCORDIUM_SITE ? 'Agent messaging is not enabled here' : 'Chat with sovereign agent & call tagged bots'}</span>
                 </div>
                 {mainTab === 'chat' && <span className="mobile-nav-active-pill">Active</span>}
               </button>
@@ -4199,7 +4216,7 @@ function ArcAppShell() {
                         }
                       }}
                     >
-                      {mobileSearchResult.available ? 'Claim Tag' : 'Send USDC'}
+                      {mobileSearchResult.available ? 'Claim Tag' : (IS_CONCORDIUM_SITE ? 'Open Pay' : 'Send USDC')}
                     </button>
                   </div>
                 )}
@@ -4219,7 +4236,7 @@ function ArcAppShell() {
                 <h1>Profile dashboard</h1>
               <p>{IS_CONCORDIUM_SITE ? 'Your NairaTag identity and agent profile in one place.' : 'Your NairaTag identity, Celo wallet, and rewards in one place.'}</p>
               </div>
-              <button type="button" className="quick-chip-btn" onClick={() => setMainTab('chat')}><ArrowLeft size={14} /> Back to chat</button>
+              <button type="button" className="quick-chip-btn" onClick={() => setMainTab(IS_CONCORDIUM_SITE ? 'agents' : 'chat')}><ArrowLeft size={14} /> {IS_CONCORDIUM_SITE ? 'Back to Agent Directory' : 'Back to chat'}</button>
             </div>
 
             {walletAddress || activeAccountAddress ? (
@@ -4247,7 +4264,7 @@ function ArcAppShell() {
                     {!IS_CONCORDIUM_SITE && <button type="button" className="quick-chip-btn" onClick={() => { setWalletTab('overview'); setIsWalletModalOpen(true); }}><Wallet size={15} /> Wallet details</button>}
                     {!IS_CONCORDIUM_SITE && <button type="button" className="quick-chip-btn" onClick={() => setMainTab('rewards')}><Gift size={15} /> Rewards</button>}
                     {IS_CONCORDIUM_SITE && <button type="button" className="quick-chip-btn" onClick={() => setMainTab('agents')}><Bot size={15} /> Agent profiles</button>}
-                    {myTag?.tag ? <button type="button" className="quick-chip-btn" onClick={() => setIsPersonalAgentOpen(true)}><Brain size={15} /> Personal agent</button> : <button type="button" className="quick-chip-btn" onClick={() => setMainTab('claim')}><Tag size={15} /> Claim a NairaTag</button>}
+                    {!IS_CONCORDIUM_SITE && myTag?.tag ? <button type="button" className="quick-chip-btn" onClick={() => setIsPersonalAgentOpen(true)}><Brain size={15} /> Personal agent</button> : !myTag?.tag ? <button type="button" className="quick-chip-btn" onClick={() => setMainTab('claim')}><Tag size={15} /> Claim a NairaTag</button> : null}
                   </div>
                 </article>
               </>
@@ -4472,7 +4489,7 @@ function ArcAppShell() {
               )}
               {IS_CONCORDIUM_SITE && myTag?.tag && myTag.network !== 'Concordium Testnet' && <ConcordiumTagLinkCard initialTag={myTag.tag} />}
 
-              {pendingArcAgentLink && pendingArcAgentLink.owner?.toLowerCase() === walletAddress?.toLowerCase() && (
+              {!IS_CONCORDIUM_SITE && pendingArcAgentLink && pendingArcAgentLink.owner?.toLowerCase() === walletAddress?.toLowerCase() && (
                 <button
                   type="button"
                   className="quick-chip-btn"
@@ -4485,7 +4502,7 @@ function ArcAppShell() {
               )}
 
               {/* Recent tag activity appears when Celo has tags to show. */}
-              {recentArcTags.length > 0 && (
+              {!IS_CONCORDIUM_SITE && recentArcTags.length > 0 && (
                 <div className="reg-carousel-container">
                   <div
                     className="reg-carousel-track"
@@ -4705,7 +4722,20 @@ function ArcAppShell() {
         {/* ───────────────────────────────────────────────────────────────────
             TAB: TASKS & BOUNTIES (MATCHING AGENTS PAGE LAYOUT & DESIGN)
             ─────────────────────────────────────────────────────────────────── */}
-        {mainTab === 'tasks' && (
+        {IS_CONCORDIUM_SITE && mainTab === 'tasks' && (
+          <section className="agents-page-container" aria-labelledby="concordium-tasks-title">
+            <article className="account-wallet-card" style={{ maxWidth: '640px', margin: '0 auto' }}>
+              <span className="account-dashboard-eyebrow">CONCORDIUM TESTNET</span>
+              <h1 id="concordium-tasks-title" style={{ margin: '8px 0' }}>Tasks and bounties</h1>
+              <p style={{ margin: '0 0 16px' }}>Task listings and bounty payments are not enabled in this Concordium deployment. Explore published Agent Cards or use Concordium Pay.</p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                <button type="button" className="btn-action-primary" onClick={() => setMainTab('agents')}><Bot size={15} /> Browse Agent Cards</button>
+                <button type="button" className="quick-chip-btn" onClick={() => setMainTab('pay')}><Send size={15} /> Open Concordium Pay</button>
+              </div>
+            </article>
+          </section>
+        )}
+        {!IS_CONCORDIUM_SITE && mainTab === 'tasks' && (
           <div className="agents-page-container">
             {IS_CONCORDIUM_SITE && (
               <div role="status" className="account-wallet-card" style={{ marginBottom: '14px' }}>
@@ -5517,7 +5547,20 @@ function ArcAppShell() {
         {/* ───────────────────────────────────────────────────────────────────
             TAB 4: WALLEY-AI MINIMAL CHAT INTERFACE
             ─────────────────────────────────────────────────────────────────── */}
-        {mainTab === 'chat' && (
+        {IS_CONCORDIUM_SITE && mainTab === 'chat' && (
+          <section className="agents-page-container" aria-labelledby="concordium-chat-title">
+            <article className="account-wallet-card" style={{ maxWidth: '640px', margin: '0 auto' }}>
+              <span className="account-dashboard-eyebrow">CONCORDIUM TESTNET</span>
+              <h1 id="concordium-chat-title" style={{ margin: '8px 0' }}>Agent messaging</h1>
+              <p style={{ margin: '0 0 16px' }}>Messaging is not enabled in this Concordium deployment. You can browse registered Agent Cards and send CCD with Concordium Pay.</p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                <button type="button" className="btn-action-primary" onClick={() => setMainTab('agents')}><Bot size={15} /> Browse Agent Cards</button>
+                <button type="button" className="quick-chip-btn" onClick={() => setMainTab('pay')}><Send size={15} /> Open Concordium Pay</button>
+              </div>
+            </article>
+          </section>
+        )}
+        {!IS_CONCORDIUM_SITE && mainTab === 'chat' && (
           <div className="walley-chat-screen">
             {/* Top Navigation Bar */}
             <div className="chat-top-nav-bar">
@@ -7015,7 +7058,7 @@ function ArcAppShell() {
       {/* ───────────────────────────────────────────────────────────────────
           MODAL: SELF AGENT ID VERIFIED PAYMENTS DEMO (TRACK 3 SHOWCASE)
           ─────────────────────────────────────────────────────────────────── */}
-      {isSelfDemoModalOpen && (
+      {!IS_CONCORDIUM_SITE && isSelfDemoModalOpen && (
         <div className="agent-modal-backdrop" onClick={() => setIsSelfDemoModalOpen(false)}>
           <div className="agent-modal-dialog" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '560px', padding: '16px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
@@ -7043,7 +7086,7 @@ function ArcAppShell() {
       {/* ───────────────────────────────────────────────────────────────────
           MODAL: POST BOUNTY / TASK DIALOG
           ─────────────────────────────────────────────────────────────────── */}
-      {isPostTaskOpen && (
+      {!IS_CONCORDIUM_SITE && isPostTaskOpen && (
         <div className="modal-backdrop" onClick={() => setIsPostTaskOpen(false)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '440px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -7181,7 +7224,7 @@ function ArcAppShell() {
       {/* ───────────────────────────────────────────────────────────────────
           MODAL: SOVEREIGN WALLET & PORTFOLIO (WITH DUAL FIAT NGN CONVERSION)
           ─────────────────────────────────────────────────────────────────── */}
-      {isWalletModalOpen && (
+      {!IS_CONCORDIUM_SITE && isWalletModalOpen && (
         <div className="modal-backdrop" onClick={() => setIsWalletModalOpen(false)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '420px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -7419,12 +7462,12 @@ function ArcAppShell() {
           isClaimModalOpen || isWalletModalOpen || isConnectModalOpen || isSendReviewModalOpen
         )}
       />
-      <PersonalAgentPanel
+      {!IS_CONCORDIUM_SITE && <PersonalAgentPanel
         open={isPersonalAgentOpen}
         onClose={() => setIsPersonalAgentOpen(false)}
         walletAddress={walletAddress}
         tag={myTag?.tag || ''}
-      />
+      />}
     </>
   );
 }
@@ -7434,7 +7477,7 @@ export default function App() {
   const agentMatch = pathname.match(/^\/agent\/([a-zA-Z0-9_-]+)/i);
   const tagMatch = pathname.match(/^\/tag\/([a-zA-Z0-9_-]+)/i);
 
-  if (pathname === '/admin') {
+  if (pathname === '/admin' && !IS_CONCORDIUM_SITE) {
     return <PlatformAgentAdminPage />;
   }
 
