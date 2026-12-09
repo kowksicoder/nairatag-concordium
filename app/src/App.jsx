@@ -3944,7 +3944,7 @@ function ArcAppShell() {
                 className="wallet-btn-pill header-connect-pill"
                 onClick={handleConnectConcordiumWallet}
                 disabled={concordiumWalletConnecting}
-                aria-label="Connect Concordium Testnet Wallet"
+                aria-label="Connect Concordium Wallet"
               >
                 <Wallet size={16} />
                 <span>{concordiumWalletConnecting ? 'Connecting…' : 'Connect Concordium Wallet'}</span>
