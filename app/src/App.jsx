@@ -4532,7 +4532,7 @@ function ArcAppShell() {
                 </button>}
               </div>
 
-              {IS_CONCORDIUM_SITE && (
+              {IS_CONCORDIUM_SITE && (concordiumAccount || claimStatus?.available) && (
                 <ConcordiumTagClaimCard
                   tag={claimInput}
                   canClaim={Boolean(claimStatus?.available)}
