@@ -3742,17 +3742,19 @@ function ArcAppShell() {
               <>
                 <div className="more-menu-backdrop" onClick={() => setIsMoreMenuOpen(false)} />
                 <div className="more-menu-popover" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    type="button"
-                    className="more-menu-item"
-                    onClick={() => {
-                      setMainTab('rewards');
-                      setIsMoreMenuOpen(false);
-                    }}
-                  >
-                    <Gift size={15} />
-                    <span>Rewards</span>
-                  </button>
+                  {!IS_CONCORDIUM_SITE && (
+                    <button
+                      type="button"
+                      className="more-menu-item"
+                      onClick={() => {
+                        setMainTab('rewards');
+                        setIsMoreMenuOpen(false);
+                      }}
+                    >
+                      <Gift size={15} />
+                      <span>Rewards</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
