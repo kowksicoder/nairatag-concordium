@@ -3,8 +3,10 @@ const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SER
 const ALLOWED_ORIGINS = new Set([
   'https://concordium.nairatag.ng',
   'https://www.concordium.nairatag.ng',
+  'https://nairatag-concordium-hazel.vercel.app',
   'http://localhost:5173',
   'http://127.0.0.1:5173',
+  ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
 ]);
 const BASE58_BADGE = /^[1-9A-HJ-NP-Za-km-z]{10,64}$/;
 const CLEAN_TAG = /^[a-z0-9]+(?:_?[a-z0-9]+)*$/;

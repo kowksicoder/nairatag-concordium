@@ -23,7 +23,9 @@ const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SER
 const ALLOWED_ORIGINS = new Set([
   'https://concordium.nairatag.ng',
   'https://www.concordium.nairatag.ng',
+  'https://nairatag-concordium-hazel.vercel.app',
   'http://localhost:5173',
+  ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
 ]);
 const RESOLVER_DOMAIN = 'nairatag.concordium.tag-link.v1';
 const RESOLVER_NETWORK = 'ccd:4221332d34e1694168c2a0c0b3fd0f27';

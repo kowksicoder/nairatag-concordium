@@ -26,16 +26,21 @@ import { RESOLVER_MODULE_SCHEMA_BASE64 } from '../../server/concordium/_resolver
 import { getResolverV2Contract, getResolverV2TagRecord, validateAndSerializeV2ClaimAuthorization } from '../../server/concordium/_claim-v2-common.js';
 import { getResolverV3Contract, getResolverV3TagRecord, validateAndSerializeV3ClaimAuthorization } from '../../server/concordium/_claim-v3-common.js';
 import { buildNativeAgentRegistration } from '../../server/concordium/_agent-tag-registry.js';
+import { getTagIdentityVerificationStatus, requireVerifiedTagIdentity } from '../../server/concordium/_identity-proof.js';
 
 const TESTNET_GENESIS_HASH = '4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796';
 const RESOLVER_TESTNET_ID = 'ccd:4221332d34e1694168c2a0c0b3fd0f27';
 const ALLOWED_ORIGINS = new Set([
   'https://concordium.nairatag.ng',
   'https://www.concordium.nairatag.ng',
+  'https://nairatag-concordium-hazel.vercel.app',
   'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
   ...(process.env.CONCORDIUM_SPONSOR_ALLOWED_ORIGINS || '').split(',').map((origin) => origin.trim()).filter(Boolean),
 ]);
 const USDT_PLT_TOKEN_ID = String(process.env.CONCORDIUM_USDT_PLT_TOKEN_ID || '').trim();
+const NTAG_PLT_TOKEN_ID = String(process.env.CONCORDIUM_NTAG_TOKEN_ID || 'hh-NTAG').trim();
 const SUPABASE_URL = String(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '').replace(/\/$/, '');
 const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 
@@ -571,20 +576,21 @@ async function buildCcdTransfer(client, { sender, recipient, amount }) {
     .addMetadata({ sender, nonce: nonce.nonce, expiry: TransactionExpiry.futureMinutes(5) });
 }
 
-async function buildUsdtTransfer(client, { sender, recipient, amount }) {
-  if (!USDT_PLT_TOKEN_ID) throw httpError(503, 'USDT is not configured as a Concordium Testnet PLT.');
+async function buildPltTransfer(client, { sender, recipient, amount, asset }) {
+  const tokenIdText = asset === 'NTAG' ? NTAG_PLT_TOKEN_ID : asset === 'USDT' ? USDT_PLT_TOKEN_ID : '';
+  if (!tokenIdText) throw httpError(503, `${asset} is not configured as a Concordium Testnet PLT.`);
   let tokenId;
-  try { tokenId = PLT.TokenId.fromString(USDT_PLT_TOKEN_ID); }
-  catch { throw httpError(503, 'The configured Concordium USDT PLT ID is invalid.'); }
+  try { tokenId = PLT.TokenId.fromString(tokenIdText); }
+  catch { throw httpError(503, `The configured Concordium ${asset} PLT ID is invalid.`); }
 
   let token;
   try { token = await PLT.Token.fromId(client, tokenId); }
-  catch { throw httpError(503, 'The configured USDT PLT could not be found on Concordium Testnet.'); }
+  catch { throw httpError(503, `The configured ${asset} PLT could not be found on Concordium Testnet.`); }
   const decimals = token.info.state.decimals;
   let tokenAmount;
   try { tokenAmount = PLT.TokenAmount.fromDecimal(amount, decimals); }
-  catch { throw httpError(400, `USDT supports up to ${decimals} decimal places.`); }
-  if (Number(amount) > 100_000) throw httpError(400, 'A sponsored USDT transfer is limited to 100,000 tokens per transaction.');
+  catch { throw httpError(400, `${asset} supports up to ${decimals} decimal places.`); }
+  if (Number(amount) > 100_000) throw httpError(400, `A sponsored ${asset} transfer is limited to 100,000 tokens per transaction.`);
 
   const [nonce, senderInfo, recipientInfo] = await Promise.all([
     client.getNextAccountNonce(sender),
@@ -593,7 +599,7 @@ async function buildUsdtTransfer(client, { sender, recipient, amount }) {
   ]);
   if (!senderInfo || !recipientInfo) throw httpError(404, 'Sender or recipient account is not active on Concordium Testnet.');
   const held = (senderInfo.accountTokens || []).find((entry) => entry.id?.value === tokenId.value)?.state?.balance;
-  if (!held || held.value < tokenAmount.value) throw httpError(400, 'The sender does not have enough USDT for this transfer.');
+  if (!held || held.value < tokenAmount.value) throw httpError(400, `The sender does not have enough ${asset} for this transfer.`);
 
   const payload = PLT.createTokenUpdatePayload(tokenId, [{
     [PLT.TokenOperationType.Transfer]: {
@@ -606,9 +612,36 @@ async function buildUsdtTransfer(client, { sender, recipient, amount }) {
 }
 
 export default async function handler(req, res) {
-  if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed.' });
   const origin = String(req.headers?.origin || '');
   if (origin && !ALLOWED_ORIGINS.has(origin)) return reply(res, 403, { error: 'Origin is not allowed.' });
+  if (req.method === 'GET') {
+    try {
+      if (String(req.query?.operation || '') !== 'tag_eligibility') {
+        return reply(res, 400, { error: 'Choose the tag_eligibility read operation.' });
+      }
+      const tag = normalizeTag(req.query?.tag);
+      const requestedAccount = req.query?.account ? normalizeAccount(req.query.account) : null;
+      const resolverVersion = configuredResolverVersion();
+      const client = grpcClient();
+      const resolved = await resolveTagOnTestnet(client, tag, resolverVersion);
+      const accountAddress = AccountAddress.toBase58(resolved);
+      if (requestedAccount && requestedAccount !== accountAddress) {
+        return reply(res, 403, { ok: false, error: `NairaTag ${tag.toUpperCase()} is not linked to this Concordium account.` });
+      }
+      const identity = await getTagIdentityVerificationStatus({ tag, accountAddress });
+      return reply(res, 200, {
+        ...identity,
+        network: 'testnet',
+        resolverVersion,
+        resolverContract: configuredResolverContractId(resolverVersion),
+      });
+    } catch (error) {
+      const status = Number.isInteger(error?.status) ? error.status : 500;
+      if (status >= 500) console.error('[concordium tag eligibility]', error?.message || 'Tag verification lookup failed.');
+      return reply(res, status, { ok: false, error: status === 500 ? 'Could not check Concordium tag verification.' : error.message });
+    }
+  }
+  if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed.' });
   if (!String(req.headers?.['content-type'] || '').toLowerCase().includes('application/json')) {
     return reply(res, 415, { error: 'Send a JSON request.' });
   }
@@ -654,6 +687,7 @@ export default async function handler(req, res) {
           metadataHash: agentRegistration.metadataHash,
           registry: `${agentRegistration.contractAddress.index}.${agentRegistration.contractAddress.subindex}`,
           tokenId: agentRegistration.tokenId,
+          badge: agentRegistration.badge,
           transactionHash: agentRegistration.transactionHash || null,
           explorerUrl: agentRegistration.transactionHash
             ? `https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=${encodeURIComponent(agentRegistration.transactionHash)}`
@@ -696,7 +730,7 @@ export default async function handler(req, res) {
       tag = normalizeTag(body.tag);
       amount = normalizeAmount(body.amount);
       asset = String(body.asset || '').toUpperCase();
-      if (asset !== 'CCD' && asset !== 'USDT') throw httpError(400, 'Choose CCD or USDT.');
+      if (!['CCD', 'USDT', 'NTAG'].includes(asset)) throw httpError(400, 'Choose CCD, USDT, or NTAG.');
 
       const resolvedSender = await resolveTagOnTestnet(client, senderTag, resolverVersion);
       if (senderText !== AccountAddress.toBase58(resolvedSender)) {
@@ -707,9 +741,12 @@ export default async function handler(req, res) {
         throw httpError(400, 'You cannot send to your own Concordium account.');
       }
 
+      await requireVerifiedTagIdentity({ tag: senderTag, accountAddress: senderText });
+      await requireVerifiedTagIdentity({ tag, accountAddress: AccountAddress.toBase58(recipient) });
+
       sponsorable = asset === 'CCD'
         ? await buildCcdTransfer(client, { sender, recipient, amount })
-        : await buildUsdtTransfer(client, { sender, recipient, amount });
+        : await buildPltTransfer(client, { sender, recipient, amount, asset });
     }
 
     const sponsorInfo = await client.getAccountInfo(sponsor.account);

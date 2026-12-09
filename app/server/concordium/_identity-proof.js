@@ -6,6 +6,7 @@ import {
 import { ConcordiumGRPCNodeClient } from '@concordium/web-sdk/nodejs';
 import { credentials } from '@grpc/grpc-js';
 import { createHash, randomBytes } from 'node:crypto';
+import { getRegisteredNativeAgentTag } from './_agent-tag-registry.js';
 
 const SUPABASE_URL = String(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '').replace(/\/$/, '');
 const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -301,4 +302,58 @@ export async function getHumanProofStatus({ account: accountInput, subjectRef: s
     verifierBlock: record.verifier_block || null,
     verifiedAt: record.verified_at,
   };
+}
+
+/** Returns whether a tag has an active registry badge and a current Concordium ID proof. */
+export async function getTagIdentityVerificationStatus({ tag: tagInput, accountAddress: accountInput }) {
+  const account = normalizeIdentityAccount(accountInput);
+  const tag = normalizeIdentitySubject(tagInput);
+  let registration;
+  try {
+    registration = await getRegisteredNativeAgentTag({ tag, accountAddress: account });
+  } catch (error) {
+    if (Number(error?.status) === 403 || Number(error?.status) === 404) {
+      return {
+        ok: true,
+        tag,
+        accountAddress: account,
+        registered: false,
+        verified: false,
+        error: error.message || 'Register this NairaTag in the Concordium Agent Registry first.',
+      };
+    }
+    throw error;
+  }
+
+  const registryBadge = await verifyRegistryBadgeOwner(registration.badge, account);
+  const query = new URLSearchParams({
+    select: 'concordium_account,subject_ref,agent_badge,proof_hash,verified_at',
+    concordium_account: `eq.${account}`,
+    subject_ref: `eq.${tag}`,
+    agent_badge: `eq.${registration.badge}`,
+    limit: '1',
+  });
+  const rows = await supabase(`concordium_human_verifications?${query.toString()}`);
+  const proof = Array.isArray(rows) ? rows[0] : null;
+  return {
+    ok: true,
+    tag,
+    accountAddress: account,
+    registered: true,
+    badge: registration.badge,
+    tokenId: registration.token_id,
+    registryOwner: registryBadge.owner,
+    verified: Boolean(proof),
+    ...(proof ? { verifiedAt: proof.verified_at, proofHash: proof.proof_hash } : {}),
+    ...(!proof ? { error: 'Verify the human owner with Concordium ID before swapping.' } : {}),
+  };
+}
+
+export async function requireVerifiedTagIdentity({ tag, accountAddress }) {
+  const status = await getTagIdentityVerificationStatus({ tag, accountAddress });
+  if (!status.registered || !status.verified) {
+    throw identityHttpError(403, status.error || 'Both NairaTags must be registered and verified with Concordium ID before swapping.',
+      !status.registered ? 'TAG_NOT_REGISTERED' : 'TAG_NOT_ID_VERIFIED');
+  }
+  return status;
 }

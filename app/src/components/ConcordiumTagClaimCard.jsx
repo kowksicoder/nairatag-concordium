@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AlertCircle, Bot, CheckCircle2, ExternalLink, LoaderCircle, ShieldCheck, UserRound, Wallet } from 'lucide-react';
 import { checkConcordiumClaimAvailability, confirmConcordiumTagClaim, getConcordiumClaimForAccount, normalizeConcordiumTag, requestConcordiumClaimPermit, submitConcordiumTagLink } from '../services/concordiumTagResolver.js';
 import { CONCORDIUM_WALLET_SESSION_EVENT, connectConcordiumTestnetWallet, getActiveConcordiumWallet } from '../services/concordiumWallet.js';
-import { CONCORDIUM_TESTNET, confirmConcordiumAgentTagRegistration, submitConcordiumAgentTagRegistration } from '../services/concordiumAgentRegistry.js';
+import { CONCORDIUM_TESTNET, confirmConcordiumAgentTagRegistration, fetchConcordiumHumanProofStatus, requestConcordiumHumanProof, submitConcordiumAgentTagRegistration } from '../services/concordiumAgentRegistry.js';
 import { getConfiguredConcordiumResolverVersion } from '../services/concordiumTagResolver.js';
 
 const panelStyle = {
@@ -64,6 +64,10 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
   const [agentRegistrationError, setAgentRegistrationError] = useState('');
   const [agentRegistrationBusy, setAgentRegistrationBusy] = useState(false);
   const [pendingRegistrationHash, setPendingRegistrationHash] = useState('');
+  const [registryBadge, setRegistryBadge] = useState('');
+  const [identityProofStatus, setIdentityProofStatus] = useState('idle');
+  const [identityProofError, setIdentityProofError] = useState('');
+  const [identityProofBusy, setIdentityProofBusy] = useState(false);
   const [identityType, setIdentityType] = useState('human');
   const [claimEligibility, setClaimEligibility] = useState(null);
   const resolverVersion = getConfiguredConcordiumResolverVersion();
@@ -98,6 +102,60 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
     return () => { active = false; };
   }, [canClaim, identityType, session?.account, tag, identityAwareResolverEnabled]);
 
+  const refreshIdentityProofStatus = async (claimRecord, badge) => {
+    setRegistryBadge(badge || '');
+    setIdentityProofError('');
+    if (!badge) {
+      setIdentityProofStatus('required');
+      return null;
+    }
+    setIdentityProofStatus('checking');
+    try {
+      const proof = await fetchConcordiumHumanProofStatus(claimRecord.accountAddress, {
+        subjectRef: claimRecord.cleanTag,
+        badge,
+      });
+      setIdentityProofStatus(proof?.verified === true ? 'verified' : 'required');
+      return proof;
+    } catch (proofError) {
+      setIdentityProofStatus('unavailable');
+      setIdentityProofError(proofError?.message || 'Could not load Concordium ID verification status.');
+      return null;
+    }
+  };
+
+  const verifyHumanOwner = async () => {
+    const activeSession = session || getActiveConcordiumWallet();
+    if (!activeSession?.connection || !activeSession.account) {
+      setIdentityProofError('Connect the Concordium Wallet that owns this tag first.');
+      return;
+    }
+    if (!agentClaimRecord || activeSession.account !== agentClaimRecord.accountAddress || !registryBadge) {
+      setIdentityProofError('Register this tag first, then connect its Concordium owner account.');
+      return;
+    }
+    setIdentityProofBusy(true);
+    setIdentityProofError('');
+    setIdentityProofStatus('checking');
+    try {
+      const proof = await requestConcordiumHumanProof(activeSession.connection, activeSession.account, {
+        subjectRef: agentClaimRecord.cleanTag,
+        badge: registryBadge,
+      });
+      setIdentityProofStatus(proof?.verified === true ? 'verified' : 'required');
+      if (proof?.verified === true && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('concordium-human-proof-updated', {
+          detail: { subjectRef: agentClaimRecord.cleanTag, badge: registryBadge },
+        }));
+      }
+    } catch (proofError) {
+      setIdentityProofStatus('required');
+      setIdentityProofError(proofError?.message || 'Could not verify the human owner with Concordium ID.');
+    } finally {
+      setIdentityProofBusy(false);
+    }
+  };
+
   const checkPendingAgentRegistration = async (claimRecord, transactionHash) => {
     setAgentRegistrationBusy(true);
     setAgentRegistrationError('');
@@ -117,10 +175,12 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
       }
       setAgentRegistrationStatus('registered');
       setAgentRegistrationError('');
+      await refreshIdentityProofStatus(claimRecord, registration.badge);
       onAgentRegistrationUpdate?.({
         tag: claimRecord.cleanTag,
         status: 'registered',
         tokenId: registration.tokenId,
+        badge: registration.badge,
         transactionHash: registration.transactionHash,
         explorerUrl: registration.explorerUrl,
         agentUri: registration.agentUri,
@@ -140,7 +200,7 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
   };
 
   const registerClaimedAgentTag = async (activeSession, claimRecord) => {
-    if (!activeSession?.connection || claimRecord?.identityType !== 'agent') return null;
+    if (!activeSession?.connection || !claimRecord?.cleanTag) return null;
     setAgentRegistrationBusy(true);
     setAgentRegistrationError('');
     setAgentRegistrationStatus('preparing');
@@ -162,11 +222,13 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
       }
       setAgentRegistrationStatus('registered');
       setAgentRegistrationError('');
-      setStage('Agent identity registered on Concordium.');
+      setStage('Tag registered in the Concordium Agent Registry.');
+      await refreshIdentityProofStatus(claimRecord, registration.badge);
       onAgentRegistrationUpdate?.({
         tag: claimRecord.cleanTag,
         status: 'registered',
         tokenId: registration.tokenId,
+        badge: registration.badge,
         transactionHash: registration.transactionHash,
         explorerUrl: registration.explorerUrl,
         agentUri: registration.agentUri,
@@ -196,9 +258,9 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
       resolverVersion: claim.resolverVersion || resolverVersion,
     });
     setPendingSync(null);
-    if (record.identityType === 'agent') setAgentClaimRecord(record);
+    setAgentClaimRecord(record);
     onClaimed?.(record);
-    if (record.identityType === 'agent') await registerClaimedAgentTag(activeSession, record);
+    await registerClaimedAgentTag(activeSession, record);
   };
 
   const claimTag = async () => {
@@ -234,7 +296,15 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
         }
       }
       if (!canClaim) {
-        setStage('Wallet connected.');
+        const existingClaim = await getConcordiumClaimForAccount(activeSession.account).catch(() => null);
+        if (existingClaim) {
+          setAgentClaimRecord(existingClaim);
+          onExistingClaim?.(existingClaim);
+          setStage('Checking required registry and ID verification…');
+          await registerClaimedAgentTag(activeSession, existingClaim);
+        } else {
+          setStage('Wallet connected.');
+        }
         return;
       }
       const cleanTag = normalizeConcordiumTag(tag);
@@ -422,10 +492,13 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
       {agentClaimRecord && (
         <div role="status" aria-live="polite" style={{ display: 'grid', gap: 7, marginTop: 11, padding: 10, borderRadius: 11, border: '1px solid rgba(15, 118, 110, 0.16)', background: 'rgba(15, 118, 110, 0.05)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
-            <strong style={{ fontSize: 12 }}>Concordium Agent Registry</strong>
+            <strong style={{ fontSize: 12 }}>Agent Registry + Concordium ID</strong>
             <span style={{ color: agentRegistrationStatus === 'registered' ? '#0f766e' : 'var(--text-muted, #64748b)', fontSize: 11, fontWeight: 700 }}>
-              {agentRegistrationBusy ? 'Working…' : agentRegistrationStatus === 'registered' ? 'Registered' : 'Next step'}
+              {agentRegistrationBusy ? 'Working…' : agentRegistrationStatus === 'registered' ? 'Registry active' : 'Required for swaps'}
             </span>
+          </div>
+          <div style={{ color: 'var(--text-muted, #64748b)', fontSize: 11, lineHeight: 1.45 }}>
+            Register this tag on CIS-8004, then prove its human owner is 18+ with Concordium ID. Both tags need these checks before a swap.
           </div>
           {agentRegistrationError && <div style={{ color: '#b42318', fontSize: 11, lineHeight: 1.4 }}>{agentRegistrationError}</div>}
           {agentRegistrationStatus === 'approval-required' && (
@@ -449,6 +522,25 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
             >
               {agentRegistrationBusy ? 'Checking…' : 'Check registration status'}
             </button>
+          )}
+          {agentRegistrationStatus === 'registered' && registryBadge && (
+            <>
+              <div role="status" style={{ color: identityProofStatus === 'verified' ? '#0f766e' : 'var(--text-muted, #64748b)', fontSize: 11, fontWeight: 700 }}>
+                Concordium ID · {identityProofStatus === 'verified' ? 'Verified' : identityProofStatus === 'checking' ? 'Checking…' : identityProofStatus === 'unavailable' ? 'Status unavailable' : 'Not verified'}
+              </div>
+              {identityProofError && <div style={{ color: '#b42318', fontSize: 11, lineHeight: 1.4 }}>{identityProofError}</div>}
+              {identityProofStatus !== 'verified' && (
+                <button
+                  type="button"
+                  className="quick-chip-btn"
+                  disabled={identityProofBusy || agentRegistrationBusy}
+                  onClick={verifyHumanOwner}
+                  style={{ justifyContent: 'center' }}
+                >
+                  {identityProofBusy ? 'Verifying…' : 'Verify with Concordium ID'}
+                </button>
+              )}
+            </>
           )}
         </div>
       )}

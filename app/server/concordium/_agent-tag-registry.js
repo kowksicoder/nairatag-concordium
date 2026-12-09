@@ -1,3 +1,6 @@
+import { ContractAddress } from '@concordium/web-sdk';
+import { tokenAddressToBase58 } from '@concordium/web-sdk/cis2';
+
 const SUPABASE_URL = String(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '').replace(/\/$/, '');
 const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const MCP_URL = 'https://agent-registry-mcp.concordium.com/mcp';
@@ -84,12 +87,38 @@ export async function getClaimedAgentTag(tag, accountAddress) {
     select: 'clean_tag,account_address,identity_type,tx_hash',
     clean_tag: 'eq.' + tag,
     account_address: 'eq.' + accountAddress,
-    identity_type: 'eq.agent',
     limit: '2',
   });
   const rows = await getRows('concordium_tag_claims?' + query.toString());
-  if (rows.length !== 1) throw agentRegistryError(403, 'Only the Concordium account that claimed this agent tag can register it.');
+  if (rows.length !== 1) throw agentRegistryError(403, 'Only the Concordium account that claimed this tag can register it.');
   return rows[0];
+}
+
+export function nativeAgentBadgeFromTokenId(tokenId) {
+  let value;
+  try { value = BigInt(String(tokenId)); }
+  catch { throw agentRegistryError(502, 'The Concordium Agent Registry returned an invalid token ID.'); }
+  if (value < 0n || value > 18446744073709551615n) {
+    throw agentRegistryError(502, 'The Concordium Agent Registry returned an invalid token ID.');
+  }
+  const id = Array.from({ length: 8 }, (_, index) => Number((value >> BigInt(index * 8)) & 255n)
+    .toString(16).padStart(2, '0')).join('');
+  return tokenAddressToBase58({
+    contract: ContractAddress.create(REGISTRY.index, REGISTRY.subindex),
+    id,
+  });
+}
+
+export async function getRegisteredNativeAgentTag({ tag, accountAddress }) {
+  const claim = await getClaimedAgentTag(tag, accountAddress);
+  const record = await getAgentTagRegistryRecord(tag);
+  if (!record || record.status !== 'registered' || !record.token_id) {
+    throw agentRegistryError(403, 'This NairaTag must be registered in the Concordium Agent Registry before swapping.');
+  }
+  if (record.account_address !== claim.account_address) {
+    throw agentRegistryError(403, 'The Concordium Agent Registry owner does not match this claimed tag.');
+  }
+  return { ...record, badge: nativeAgentBadgeFromTokenId(record.token_id) };
 }
 
 export async function getAgentTagRegistryRecord(tag) {
@@ -117,10 +146,15 @@ export async function ensureNativeAgentCard({ tag, accountAddress }) {
   const built = await callAgentRegistryTool('build_agent_card', {
     network: 'testnet',
     name: '₦' + tag.toUpperCase(),
-    description: 'A NairaTag agent identity owned by a Concordium Testnet account. The tag resolves to its owner through the NairaTag resolver.',
+    description: 'A verified NairaTag identity owned by a Concordium Testnet account. The tag resolves to its owner and supports verified tag-to-tag payment offers over A2A.',
     agent_uri: agentUri,
     owner_account: claim.account_address,
-    skills: [],
+    skills: [{
+      id: 'nairatag-verified-tag-payment',
+      name: 'Verified tag-to-tag payment',
+      description: 'Receive a structured NairaTag payment offer, verify both CIS-8004 badges and Concordium ID owner proofs, then return the exact Concordium Testnet settlement terms for wallet approval.',
+      tags: ['payments', 'concordium', 'nairatag'],
+    }],
     external_reference: null,
   });
   const cardJson = String(built.agent_card_json || '');
@@ -225,6 +259,7 @@ export async function buildNativeAgentRegistration({ tag, accountAddress }) {
       receiveName: REGISTRY.receiveName,
       alreadyRegistered: true,
       tokenId: record.token_id,
+      badge: nativeAgentBadgeFromTokenId(record.token_id),
       transactionHash: record.registration_tx_hash,
     };
   }
@@ -243,6 +278,7 @@ export async function buildNativeAgentRegistration({ tag, accountAddress }) {
       receiveName: REGISTRY.receiveName,
       alreadyRegistered: true,
       tokenId: String(existingTokenId),
+      badge: nativeAgentBadgeFromTokenId(existingTokenId),
       transactionHash: record.registration_tx_hash,
     };
   }
@@ -294,5 +330,11 @@ export async function confirmNativeAgentRegistration({ tag, accountAddress, tran
   }
 
   await saveRegisteredAgent(tag, tokenId, transactionHash);
-  return { tag, accountAddress: claim.account_address, agentUri: record.agent_uri, tokenId: String(tokenId) };
+  return {
+    tag,
+    accountAddress: claim.account_address,
+    agentUri: record.agent_uri,
+    tokenId: String(tokenId),
+    badge: nativeAgentBadgeFromTokenId(tokenId),
+  };
 }

@@ -12,6 +12,7 @@ import { getConfiguredConcordiumResolverVersion, normalizeConcordiumTag, resolve
 const TESTNET_GRPC_HOST = 'https://grpc.testnet.concordium.com';
 const TESTNET_GRPC_PORT = 20000;
 const USDT_PLT_TOKEN_ID = String(import.meta.env.VITE_CONCORDIUM_USDT_PLT_TOKEN_ID || '').trim();
+const NTAG_PLT_TOKEN_ID = String(import.meta.env.VITE_CONCORDIUM_NTAG_TOKEN_ID || 'hh-NTAG').trim();
 
 export const CONCORDIUM_SEND_ASSETS = Object.freeze([
   { id: 'CCD', label: 'CCD', decimals: 6, enabled: true },
@@ -22,6 +23,7 @@ export const CONCORDIUM_SEND_ASSETS = Object.freeze([
     enabled: Boolean(USDT_PLT_TOKEN_ID),
     tokenId: USDT_PLT_TOKEN_ID || null,
   },
+  { id: 'NTAG', label: 'NTAG', decimals: 6, enabled: Boolean(NTAG_PLT_TOKEN_ID), tokenId: NTAG_PLT_TOKEN_ID || null },
 ]);
 
 function amountText(value) {
@@ -38,6 +40,24 @@ async function readApiResult(response) {
   return body;
 }
 
+/** Read-only server check for a tag's live CIS-8004 badge and Concordium ID proof. */
+export async function checkConcordiumTagEligibility(tag, account, { signal } = {}) {
+  const cleanTag = normalizeConcordiumTag(tag);
+  const query = new URLSearchParams({ operation: 'tag_eligibility', tag: cleanTag });
+  if (account) query.set('account', String(account).trim());
+  const response = await fetch(`/api/concordium/sponsored-transaction?${query}`, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+    signal,
+  });
+  const result = await readApiResult(response);
+  if (result.ok !== true || result.tag !== cleanTag || result.network !== 'testnet') {
+    throw new Error('The Concordium tag verification response is incomplete.');
+  }
+  return result;
+}
+
 function matchesTransferPayload(payload, { asset, amount, recipient }) {
   if (asset === 'CCD') {
     try {
@@ -50,8 +70,9 @@ function matchesTransferPayload(payload, { asset, amount, recipient }) {
     }
   }
 
-  if (asset !== 'USDT' || !USDT_PLT_TOKEN_ID || payload?.type !== 'tokenUpdate'
-    || String(payload.tokenId || '') !== USDT_PLT_TOKEN_ID) return false;
+  const configuredTokenId = CONCORDIUM_SEND_ASSETS.find((entry) => entry.id === asset)?.tokenId;
+  if (!configuredTokenId || payload?.type !== 'tokenUpdate'
+    || String(payload.tokenId || '') !== configuredTokenId) return false;
 
   try {
     const operations = PLT.Cbor.decode(PLT.Cbor.fromHexString(String(payload.operations || '')));
@@ -70,7 +91,7 @@ function matchesTransferPayload(payload, { asset, amount, recipient }) {
 }
 
 /** Resolve a tag on-chain, request a sponsor signature, and let the wallet approve once. */
-export async function sendConcordiumTagPayment({ session, senderTag, tag, amount, asset = 'CCD', onWalletApprovalRequired }) {
+export async function sendConcordiumTagPayment({ session, senderTag, tag, amount, asset = 'CCD', onA2ARequest, onWalletApprovalRequired }) {
   if (!session?.connection || !session.account) {
     throw new Error('Connect your Concordium Testnet wallet first.');
   }
@@ -100,6 +121,48 @@ export async function sendConcordiumTagPayment({ session, senderTag, tag, amount
   }
   const recipient = AccountAddress.toBase58(AccountAddress.fromBase58(resolved.accountAddress));
   if (sender === recipient) throw new Error('You cannot send to the same Concordium account.');
+
+  onA2ARequest?.();
+  const requestId = globalThis.crypto?.randomUUID?.() || `nairatag-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const a2aResponse = await fetch(`/api/concordium-agent-card/${encodeURIComponent(cleanTag)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    cache: 'no-store',
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: requestId,
+      method: 'message/send',
+      params: {
+        message: {
+          messageId: requestId,
+          role: 'user',
+          parts: [{
+            kind: 'data',
+            data: {
+              type: 'nairatag.swap.offer.v1',
+              senderTag: cleanSenderTag,
+              recipientTag: cleanTag,
+              senderAccount: sender,
+              asset,
+              amount: cleanAmount,
+            },
+          }],
+        },
+      },
+    }),
+  });
+  const a2a = await a2aResponse.json().catch(() => ({}));
+  const a2aTask = a2a?.result?.task;
+  const a2aData = a2aTask?.artifacts?.flatMap((artifact) => artifact.parts || [])
+    .find((part) => part?.kind === 'data' && part.data?.type === 'nairatag.swap.preflight.v1')?.data;
+  if (!a2aResponse.ok || a2a?.jsonrpc !== '2.0' || a2a?.id !== requestId
+    || a2aTask?.status?.state !== 'completed'
+    || a2aData?.status !== 'verified_wallet_signature_required'
+    || a2aData.senderTag !== cleanSenderTag || a2aData.recipientTag !== cleanTag
+    || a2aData.senderAccount !== sender || a2aData.recipientAccount !== recipient
+    || a2aData.asset !== asset || a2aData.amount !== cleanAmount) {
+    throw new Error(a2a?.error?.message || 'The recipient agent did not verify this A2A payment offer.');
+  }
 
   const response = await fetch('/api/concordium/sponsored-transaction', {
     method: 'POST',
@@ -176,5 +239,7 @@ export async function sendConcordiumTagPayment({ session, senderTag, tag, amount
     asset,
     sponsor: result.sponsor,
     sponsored: true,
+    a2aTaskId: a2aTask.id,
+    a2aContextId: a2aTask.contextId,
   };
 }

@@ -484,7 +484,8 @@ export async function submitConcordiumAgentTagRegistration({ session, tag, signa
       || prepared.genesisHash !== CONCORDIUM_TESTNET.genesisHash
       || prepared.sender !== owner
       || prepared.tag !== cleanTag
-      || prepared.agentUri !== expectedUri) {
+      || prepared.agentUri !== expectedUri
+      || !/^[1-9A-HJ-NP-Za-km-z]{10,64}$/.test(prepared.badge || '')) {
       throw new Error('The saved Agent Registry record does not match this tag and account.');
     }
     return { status: 'registered', ...prepared };
@@ -570,7 +571,8 @@ export async function confirmConcordiumAgentTagRegistration({ tag, accountAddres
   if (result.status === 'indexing' && response.status === 202) {
     return { ...result, transactionHash };
   }
-  if (!response.ok || result.status !== 'registered') {
+  if (!response.ok || result.status !== 'registered'
+    || !/^[1-9A-HJ-NP-Za-km-z]{10,64}$/.test(result.badge || '')) {
     throw new Error(result.error || 'The Agent Registry has not confirmed this registration yet.');
   }
   return result;

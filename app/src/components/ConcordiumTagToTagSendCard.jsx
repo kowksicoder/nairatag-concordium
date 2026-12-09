@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, CheckCircle2, ExternalLink, LoaderCircle, ShieldCheck, Wallet } from 'lucide-react';
 import { connectConcordiumTestnetWallet, getActiveConcordiumWallet } from '../services/concordiumWallet.js';
 import { getConcordiumClaimForAccount, normalizeConcordiumTag, resolveConcordiumTag } from '../services/concordiumTagResolver.js';
-import { CONCORDIUM_SEND_ASSETS, sendConcordiumTagPayment } from '../services/concordiumSponsoredTransfer.js';
+import { checkConcordiumTagEligibility, CONCORDIUM_SEND_ASSETS, sendConcordiumTagPayment } from '../services/concordiumSponsoredTransfer.js';
 
 const cardStyle = {
   width: 'min(100%, 600px)',
@@ -63,6 +63,8 @@ export default function ConcordiumTagToTagSendCard({ initialSenderTag = '', init
   const [resolving, setResolving] = useState(false);
   const [resolvedRecipient, setResolvedRecipient] = useState(null);
   const [resolutionError, setResolutionError] = useState('');
+  const [senderVerification, setSenderVerification] = useState(null);
+  const [recipientVerification, setRecipientVerification] = useState(null);
   const [sending, setSending] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -134,6 +136,41 @@ export default function ConcordiumTagToTagSendCard({ initialSenderTag = '', init
     };
   }, [recipientTag]);
 
+  useEffect(() => {
+    const cleanTag = cleanInputTag(senderTag);
+    if (!session?.account || !cleanTag) {
+      setSenderVerification(null);
+      return undefined;
+    }
+    const controller = new AbortController();
+    setSenderVerification({ status: 'checking' });
+    checkConcordiumTagEligibility(cleanTag, session.account, { signal: controller.signal })
+      .then((result) => {
+        if (!controller.signal.aborted) setSenderVerification({ ...result, status: result.verified ? 'verified' : 'required' });
+      })
+      .catch((cause) => {
+        if (!controller.signal.aborted) setSenderVerification({ status: 'unavailable', error: cause?.message || 'Could not check this tag.' });
+      });
+    return () => controller.abort();
+  }, [senderTag, session?.account]);
+
+  useEffect(() => {
+    if (!resolvedRecipient?.cleanTag) {
+      setRecipientVerification(null);
+      return undefined;
+    }
+    const controller = new AbortController();
+    setRecipientVerification({ status: 'checking' });
+    checkConcordiumTagEligibility(resolvedRecipient.cleanTag, null, { signal: controller.signal })
+      .then((result) => {
+        if (!controller.signal.aborted) setRecipientVerification({ ...result, status: result.verified ? 'verified' : 'required' });
+      })
+      .catch((cause) => {
+        if (!controller.signal.aborted) setRecipientVerification({ status: 'unavailable', error: cause?.message || 'Could not check this tag.' });
+      });
+    return () => controller.abort();
+  }, [resolvedRecipient?.cleanTag]);
+
   const selectedAsset = useMemo(
     () => CONCORDIUM_SEND_ASSETS.find((item) => item.id === asset) || CONCORDIUM_SEND_ASSETS[0],
     [asset],
@@ -181,6 +218,7 @@ export default function ConcordiumTagToTagSendCard({ initialSenderTag = '', init
         tag: resolvedRecipient.cleanTag,
         amount,
         asset,
+        onA2ARequest: () => setStatus('Contacting the recipient agent over A2A…'),
         onWalletApprovalRequired: () => setStatus('Review and approve the sponsored transfer in Concordium Wallet…'),
       });
       setReceipt(result);
@@ -193,7 +231,8 @@ export default function ConcordiumTagToTagSendCard({ initialSenderTag = '', init
     }
   };
 
-  const canSend = Boolean(session?.account && cleanInputTag(senderTag) && resolvedRecipient && !resolving && !sending && selectedAsset.enabled);
+  const canSend = Boolean(session?.account && cleanInputTag(senderTag) && resolvedRecipient && !resolving && !sending
+    && selectedAsset.enabled && senderVerification?.status === 'verified' && recipientVerification?.status === 'verified');
 
   return (
     <section style={cardStyle} aria-labelledby="concordium-tag-send-title">
@@ -204,7 +243,7 @@ export default function ConcordiumTagToTagSendCard({ initialSenderTag = '', init
         <div style={{ minWidth: 0, flex: 1 }}>
           <h2 id="concordium-tag-send-title" style={{ margin: '0 0 5px', fontSize: 19 }}>Send tag to tag</h2>
           <p style={{ margin: 0, color: 'var(--text-muted, #64748b)', fontSize: 13, lineHeight: 1.5 }}>
-            Use NairaTags as readable wallet addresses. Each tag resolves to its linked Concordium account; review the transfer in your wallet.
+            Both tags must have an active Agent Registry badge and Concordium ID proof. The recipient agent checks the offer over A2A, then you review the sponsored transfer in your wallet.
           </p>
         </div>
       </div>
@@ -226,6 +265,9 @@ export default function ConcordiumTagToTagSendCard({ initialSenderTag = '', init
         {senderTagLookupStatus === 'loading' && <div role="status" style={{ marginTop: -9, marginBottom: 12, color: 'var(--text-muted, #64748b)', fontSize: 11 }}>Looking up the tag linked to your Concordium wallet…</div>}
         {senderTagLookupStatus === 'missing' && !cleanInputTag(senderTag) && <div role="status" style={{ marginTop: -9, marginBottom: 12, color: 'var(--text-muted, #64748b)', fontSize: 11 }}>No claimed tag was found for this wallet. Claim a tag first, or enter your linked tag.</div>}
         {senderTagLookupStatus === 'unavailable' && !cleanInputTag(senderTag) && <div role="status" style={{ marginTop: -9, marginBottom: 12, color: 'var(--text-muted, #64748b)', fontSize: 11 }}>Could not load your tag automatically. You can enter it here.</div>}
+        {senderVerification?.status === 'checking' && <div role="status" style={{ marginTop: -9, marginBottom: 12, color: 'var(--text-muted, #64748b)', fontSize: 11 }}>Checking your Registry badge and Concordium ID proof…</div>}
+        {senderVerification?.status === 'verified' && <div role="status" style={{ marginTop: -9, marginBottom: 12, color: '#0f766e', fontSize: 11 }}>Your tag is registered and ID verified.</div>}
+        {(senderVerification?.status === 'required' || senderVerification?.status === 'unavailable') && <div role="status" style={{ marginTop: -9, marginBottom: 12, color: '#9a3412', fontSize: 11, lineHeight: 1.4 }}>{senderVerification.error || 'Register this tag and verify its human owner with Concordium ID before swapping.'}</div>}
 
         <label htmlFor="concordium-send-recipient" style={{ display: 'block', margin: '0 0 6px', fontSize: 12, fontWeight: 750 }}>Recipient tag</label>
         <div style={{ position: 'relative' }}>
@@ -245,6 +287,9 @@ export default function ConcordiumTagToTagSendCard({ initialSenderTag = '', init
           <CheckCircle2 size={13} style={{ verticalAlign: '-2px', marginRight: 5 }} />
           ₦{resolvedRecipient.cleanTag.toUpperCase()} resolves to {shorten(resolvedRecipient.accountAddress)}
         </div>}
+        {recipientVerification?.status === 'checking' && <div role="status" style={{ marginTop: 6, color: 'var(--text-muted, #64748b)', fontSize: 11 }}>Checking recipient Registry badge and Concordium ID proof…</div>}
+        {recipientVerification?.status === 'verified' && <div role="status" style={{ marginTop: 6, color: '#0f766e', fontSize: 11 }}>Recipient tag is registered and ID verified.</div>}
+        {(recipientVerification?.status === 'required' || recipientVerification?.status === 'unavailable') && <div role="status" style={{ marginTop: 6, color: '#9a3412', fontSize: 11, lineHeight: 1.4 }}>{recipientVerification.error || 'Recipient must register this tag and verify its human owner with Concordium ID before receiving swaps.'}</div>}
         {!resolvedRecipient && resolutionError && !resolving && <div role="status" style={{ marginTop: 7, color: '#9a3412', fontSize: 12, lineHeight: 1.45 }}>{resolutionError}</div>}
 
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.35fr) minmax(110px, 0.65fr)', gap: 10, marginTop: 16 }}>
@@ -264,13 +309,14 @@ export default function ConcordiumTagToTagSendCard({ initialSenderTag = '', init
             <select id="concordium-send-asset" value={asset} onChange={(event) => { setAsset(event.target.value); setError(''); setReceipt(null); }} style={fieldStyle}>
               <option value="CCD">CCD</option>
               <option value="USDT" disabled={!CONCORDIUM_SEND_ASSETS.find((item) => item.id === 'USDT')?.enabled}>USDT{CONCORDIUM_SEND_ASSETS.find((item) => item.id === 'USDT')?.enabled ? '' : ' · unavailable'}</option>
+              <option value="NTAG" disabled={!CONCORDIUM_SEND_ASSETS.find((item) => item.id === 'NTAG')?.enabled}>NTAG{CONCORDIUM_SEND_ASSETS.find((item) => item.id === 'NTAG')?.enabled ? '' : ' · unavailable'}</option>
             </select>
           </div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, margin: '13px 0 15px', padding: '10px 11px', borderRadius: 11, background: 'rgba(15, 118, 110, 0.07)', color: '#0f766e', fontSize: 12, lineHeight: 1.45 }}>
           <ShieldCheck size={16} style={{ flexShrink: 0, marginTop: 1 }} />
-          <span>Network fee sponsored by NairaTag. You still approve the transfer in your Concordium wallet.</span>
+          <span>NairaTag sponsors the network fee. A2A verifies the counterparty; you approve the transfer in Concordium Wallet. Protocol-level escrow is not live on Testnet yet.</span>
         </div>
 
         {session?.account ? (
@@ -294,6 +340,7 @@ export default function ConcordiumTagToTagSendCard({ initialSenderTag = '', init
       </form>
 
       {status && <div role="status" style={{ marginTop: 12, color: '#0f766e', fontSize: 12, fontWeight: 650 }}>{status}</div>}
+      {receipt?.a2aTaskId && <div role="status" style={{ marginTop: 8, color: 'var(--text-muted, #64748b)', fontSize: 11 }}>A2A agent preflight · {receipt.a2aTaskId}</div>}
       {error && <div role="alert" style={{ marginTop: 12, color: '#b42318', fontSize: 12, lineHeight: 1.5 }}>{error}</div>}
       {receipt?.explorerUrl && <a href={receipt.explorerUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 11, color: '#0f766e', fontSize: 12, fontWeight: 750 }}>
         View submitted transaction on CCDScan <ExternalLink size={13} />

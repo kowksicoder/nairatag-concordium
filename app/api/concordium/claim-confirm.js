@@ -11,8 +11,10 @@ import {
 const ALLOWED_ORIGINS = new Set([
   'https://concordium.nairatag.ng',
   'https://www.concordium.nairatag.ng',
+  'https://nairatag-concordium-hazel.vercel.app',
   'http://localhost:5173',
   'http://127.0.0.1:5173',
+  ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
   ...(process.env.CONCORDIUM_CLAIM_ALLOWED_ORIGINS || '').split(',').map((origin) => origin.trim()).filter(Boolean),
 ]);
 

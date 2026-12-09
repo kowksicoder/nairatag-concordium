@@ -24,6 +24,7 @@ export default async function handler(req, res) {
       accountAddress: result.accountAddress,
       agentUri: result.agentUri,
       tokenId: result.tokenId,
+      badge: result.badge,
       registry: '12802.0',
       transactionHash,
       explorerUrl: 'https://testnet.ccdscan.io/transactions?dcount=1&dentity=transaction&dhash=' + encodeURIComponent(transactionHash),
