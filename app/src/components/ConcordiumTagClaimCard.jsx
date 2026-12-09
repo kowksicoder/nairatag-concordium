@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, Bot, CheckCircle2, ExternalLink, LoaderCircle, ShieldCheck, UserRound, Wallet } from 'lucide-react';
 import { checkConcordiumClaimAvailability, confirmConcordiumTagClaim, getConcordiumClaimForAccount, normalizeConcordiumTag, requestConcordiumClaimPermit, submitConcordiumTagLink } from '../services/concordiumTagResolver.js';
-import { connectConcordiumTestnetWallet, getActiveConcordiumWallet } from '../services/concordiumWallet.js';
+import { CONCORDIUM_WALLET_SESSION_EVENT, connectConcordiumTestnetWallet, getActiveConcordiumWallet } from '../services/concordiumWallet.js';
 import { CONCORDIUM_TESTNET, confirmConcordiumAgentTagRegistration, submitConcordiumAgentTagRegistration } from '../services/concordiumAgentRegistry.js';
 import { isConcordiumResolverV2Configured } from '../services/concordiumTagResolver.js';
 
@@ -68,6 +68,13 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
   const [claimEligibility, setClaimEligibility] = useState(null);
   const v2Enabled = isConcordiumResolverV2Configured();
   const resolverVersion = v2Enabled ? 'v2' : 'v1';
+
+  useEffect(() => {
+    const syncWalletSession = () => setSession(getActiveConcordiumWallet());
+    window.addEventListener(CONCORDIUM_WALLET_SESSION_EVENT, syncWalletSession);
+    syncWalletSession();
+    return () => window.removeEventListener(CONCORDIUM_WALLET_SESSION_EVENT, syncWalletSession);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -337,7 +344,7 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
             </div>
           ) : (
             <p style={{ margin: '5px 0 0', color: 'var(--text-muted, #64748b)', fontSize: 12 }}>
-              Connect to load your tag.
+              Use the Concordium Wallet button in the header to load your tag.
             </p>
           )}
         </div>
@@ -379,7 +386,7 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
       {v2Enabled && canClaim && (
         <div role="status" aria-live="polite" style={{ marginTop: 9, color: claimEligibility?.status === 'blocked' || claimEligibility?.status === 'unavailable' ? '#b42318' : 'var(--text-muted, #64748b)', fontSize: 11, lineHeight: 1.4 }}>
           {!session?.account || claimEligibility?.status === 'connect'
-            ? 'Connect a Concordium wallet to check this account.'
+            ? 'Connect with the Concordium Wallet button in the header to check this account.'
             : claimEligibility?.status === 'checking'
               ? 'Checking tag and account eligibility…'
               : claimEligibility?.status === 'eligible'
@@ -388,10 +395,17 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
         </div>
       )}
 
-      <button type="button" style={buttonStyle} onClick={pendingSync ? retrySync : claimTag} disabled={busy}>
-        {busy ? <LoaderCircle size={17} className="animate-spin" /> : pendingSync ? <AlertCircle size={17} /> : session?.account ? <ShieldCheck size={17} /> : <Wallet size={17} />}
-        {busy ? 'Working…' : pendingSync ? 'Retry sync' : canClaim ? session?.account ? 'Review & claim' : 'Connect wallet' : session?.account ? 'Check account' : 'Connect wallet'}
-      </button>
+      {session?.account && (
+        <button type="button" style={buttonStyle} onClick={pendingSync ? retrySync : claimTag} disabled={busy}>
+          {busy ? <LoaderCircle size={17} className="animate-spin" /> : pendingSync ? <AlertCircle size={17} /> : <ShieldCheck size={17} />}
+          {busy ? 'Working…' : pendingSync ? 'Retry sync' : canClaim ? 'Review & claim' : 'Check account'}
+        </button>
+      )}
+      {!session?.account && pendingSync && (
+        <p role="status" style={{ margin: '12px 0 0', color: 'var(--text-muted, #64748b)', fontSize: 11 }}>
+          Reconnect with the Concordium Wallet button in the header to retry the claim sync.
+        </p>
+      )}
 
       {stage && (
         <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 7, marginTop: 10, color: pendingSync ? '#9a6700' : '#0f766e', fontSize: 11, fontWeight: 650 }}>

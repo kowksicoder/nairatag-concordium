@@ -223,7 +223,7 @@ import ConcordiumNtagRewards from './components/ConcordiumNtagRewards.jsx';
 import NotificationLayer from './components/NotificationLayer.jsx';
 import { CONCORDIUM_SITE, activeSiteNetworkLabel } from './config/siteMode.js';
 import { CONCORDIUM_TESTNET, fetchConcordiumHumanProofStatus, sendConcordiumCcdPayment } from './services/concordiumAgentRegistry.js';
-import { connectConcordiumTestnetWallet, getActiveConcordiumWallet } from './services/concordiumWallet.js';
+import { CONCORDIUM_WALLET_SESSION_EVENT, connectConcordiumTestnetWallet, getActiveConcordiumWallet } from './services/concordiumWallet.js';
 import ConcordiumAgentIdentityPanel from './components/ConcordiumAgentIdentityPanel.jsx';
 import ConcordiumHumanVerificationBadge from './components/ConcordiumHumanVerificationBadge.jsx';
 import ConcordiumTagLinkCard from './components/ConcordiumTagLinkCard.jsx';
@@ -1414,6 +1414,8 @@ function ArcAppShell() {
 
   // Wallet & Network State
   const [walletAddress, setWalletAddress] = useState(null);
+  const [concordiumAccount, setConcordiumAccount] = useState(() => getActiveConcordiumWallet()?.account || null);
+  const [concordiumWalletConnecting, setConcordiumWalletConnecting] = useState(false);
   const [chainId, setChainId] = useState(null);
   const [isArcNetwork, setIsArcNetwork] = useState(false);
   const [usdcBalance, setUsdcBalance] = useState({ formatted: '0.00', raw: 0n, rawString: '0' });
@@ -1426,6 +1428,13 @@ function ArcAppShell() {
   const accountUsername = accountEmail.includes('@') ? accountEmail.slice(0, accountEmail.indexOf('@')) : accountEmail;
   const displayAccountName = displayUserTag || (accountUsername ? `₦${accountUsername.toUpperCase()}` : null);
   const userTag = myTag?.tag ? String(myTag.tag).replace(/^[$₦]/, '').toLowerCase() : (accountUsername || 'nairatag');
+
+  useEffect(() => {
+    const syncConcordiumAccount = () => setConcordiumAccount(getActiveConcordiumWallet()?.account || null);
+    window.addEventListener(CONCORDIUM_WALLET_SESSION_EVENT, syncConcordiumAccount);
+    syncConcordiumAccount();
+    return () => window.removeEventListener(CONCORDIUM_WALLET_SESSION_EVENT, syncConcordiumAccount);
+  }, []);
 
   // Circle Programmable Wallet State
   const [authProvider, setAuthProvider] = useState(null); // 'circle' | 'injected'
@@ -2027,6 +2036,25 @@ function ArcAppShell() {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, duration);
   }, []);
+
+  const handleConnectConcordiumWallet = async () => {
+    if (concordiumWalletConnecting) return;
+    const activeSession = getActiveConcordiumWallet();
+    if (activeSession?.account) {
+      setConcordiumAccount(activeSession.account);
+      return;
+    }
+    setConcordiumWalletConnecting(true);
+    try {
+      const session = await connectConcordiumTestnetWallet();
+      setConcordiumAccount(session.account);
+      showToast(`Connected Concordium Testnet wallet: ${shorten(session.account)}`, 'success', 3000);
+    } catch (error) {
+      showToast(error?.message || 'Could not connect the Concordium Wallet.', 'error', 4500);
+    } finally {
+      setConcordiumWalletConnecting(false);
+    }
+  };
 
   // Confetti explosion for Claim & Swap
   const triggerCelebrationConfetti = useCallback(() => {
@@ -3896,7 +3924,33 @@ function ArcAppShell() {
           </div>}
 
           {/* Connect / Connected Wallet Pill (with Shield Sign in matching screenshot) */}
-          {walletAddress ? (
+          {IS_CONCORDIUM_SITE ? (
+            concordiumAccount ? (
+              <div
+                className="wallet-connected-pill"
+                role="status"
+                aria-label={`Concordium Testnet wallet connected: ${concordiumAccount}`}
+                title={`Concordium Testnet · ${concordiumAccount}`}
+                style={{ cursor: 'default' }}
+              >
+                <span className="wallet-connected-dot" />
+                <span className="wallet-connected-handle">{shorten(concordiumAccount)}</span>
+                <span className="wallet-connected-sep desktop-only">|</span>
+                <span className="wallet-connected-bal desktop-only">Concordium Testnet</span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="wallet-btn-pill header-connect-pill"
+                onClick={handleConnectConcordiumWallet}
+                disabled={concordiumWalletConnecting}
+                aria-label="Connect Concordium Testnet Wallet"
+              >
+                <Wallet size={16} />
+                <span>{concordiumWalletConnecting ? 'Connecting…' : 'Connect Concordium Wallet'}</span>
+              </button>
+            )
+          ) : walletAddress ? (
             <button
               type="button"
               className="wallet-connected-pill"

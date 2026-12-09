@@ -1,6 +1,13 @@
 import { CONCORDIUM_TESTNET } from './concordiumAgentRegistry.js';
 
 let activeWalletSession = null;
+export const CONCORDIUM_WALLET_SESSION_EVENT = 'concordium-wallet-session-changed';
+
+function notifyWalletSessionChanged() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(CONCORDIUM_WALLET_SESSION_EVENT));
+  }
+}
 
 /** Returns the active in-memory Concordium wallet session if connected. */
 export function getActiveConcordiumWallet() {
@@ -19,19 +26,23 @@ export async function connectConcordiumTestnetWallet({ onAccountChanged, onChain
   const delegate = {
     onAccountChanged: (_connection, account) => {
       if (activeWalletSession) activeWalletSession.account = account || null;
+      notifyWalletSessionChanged();
       onAccountChanged?.(account || null);
     },
     onChainChanged: (_connection, genesisHash) => {
       selectedGenesisHash = genesisHash;
       if (activeWalletSession) activeWalletSession.genesisHash = genesisHash;
+      notifyWalletSessionChanged();
       onChainChanged?.(genesisHash);
     },
     onConnected: (_connection, account) => {
       if (activeWalletSession) activeWalletSession.account = account || null;
+      notifyWalletSessionChanged();
       onAccountChanged?.(account || null);
     },
     onDisconnected: () => {
       activeWalletSession = null;
+      notifyWalletSessionChanged();
       onAccountChanged?.(null);
     },
   };
@@ -56,6 +67,7 @@ export async function connectConcordiumTestnetWallet({ onAccountChanged, onChain
 
     const session = { connection, account, genesisHash: selectedGenesisHash };
     activeWalletSession = session;
+    notifyWalletSessionChanged();
 
     onAccountChanged?.(account);
     onChainChanged?.(selectedGenesisHash);
@@ -63,6 +75,7 @@ export async function connectConcordiumTestnetWallet({ onAccountChanged, onChain
   } catch (error) {
     if (connection) await connection.disconnect().catch(() => {});
     activeWalletSession = null;
+    notifyWalletSessionChanged();
     if (error?.message?.includes('Browser Wallet extension not detected')) {
       throw new Error('Install or unlock the Concordium Browser Wallet, then try again.');
     }
