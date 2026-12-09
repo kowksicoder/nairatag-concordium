@@ -9,8 +9,8 @@ import * as PLT from '@concordium/web-sdk/plt';
 import { CONCORDIUM_TESTNET, concordiumTransactionExplorerUrl } from './concordiumAgentRegistry.js';
 import { getConfiguredConcordiumResolverVersion, normalizeConcordiumTag, resolveConcordiumTag } from './concordiumTagResolver.js';
 
-const TESTNET_GRPC_HOST = 'https://grpc.testnet.concordium.com';
-const TESTNET_GRPC_PORT = 20000;
+const TESTNET_GRPC_HOST = typeof window !== 'undefined' ? window.location.origin : 'https://grpc.testnet.concordium.com';
+const TESTNET_GRPC_PORT = typeof window !== 'undefined' ? (window.location.port ? Number(window.location.port) : (window.location.protocol === 'https:' ? 443 : 80)) : 20000;
 const USDT_PLT_TOKEN_ID = String(import.meta.env.VITE_CONCORDIUM_USDT_PLT_TOKEN_ID || '').trim();
 const NTAG_PLT_TOKEN_ID = String(import.meta.env.VITE_CONCORDIUM_NTAG_TOKEN_ID || 'hh-NTAG').trim();
 

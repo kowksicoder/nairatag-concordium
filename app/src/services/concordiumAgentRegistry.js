@@ -534,7 +534,9 @@ export async function submitConcordiumAgentTagRegistration({ session, tag, signa
     throw new Error('The sponsored registration does not match the owner, tag card, or Concordium registry.');
   }
 
-  const rpc = new ConcordiumGRPCWebClient('https://grpc.testnet.concordium.com', 20000);
+  const grpcHost = typeof window !== 'undefined' ? window.location.origin : 'https://grpc.testnet.concordium.com';
+  const grpcPort = typeof window !== 'undefined' ? (window.location.port ? Number(window.location.port) : (window.location.protocol === 'https:' ? 443 : 80)) : 20000;
+  const rpc = new ConcordiumGRPCWebClient(grpcHost, grpcPort);
   const sponsorInfo = await rpc.getAccountInfo(AccountAddress.fromBase58(prepared.sponsor));
   if (!await Transaction.verifySignature(sponsoredTransaction, sponsoredTransaction.signatures.sponsor, sponsorInfo)) {
     throw new Error('The Concordium sponsor signature could not be verified.');

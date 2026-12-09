@@ -3,8 +3,8 @@ import * as PLT from '@concordium/web-sdk/plt';
 import { CONCORDIUM_TESTNET, concordiumTransactionExplorerUrl } from './concordiumAgentRegistry.js';
 import { assertVerifiedConcordiumTagPair } from './concordiumIdentityGate.js';
 
-const TESTNET_GRPC_HOST = import.meta.env.VITE_CONCORDIUM_TESTNET_GRPC_HOST || 'https://grpc.testnet.concordium.com';
-const TESTNET_GRPC_PORT = Number(import.meta.env.VITE_CONCORDIUM_TESTNET_GRPC_PORT || 20000);
+const TESTNET_GRPC_HOST = import.meta.env.VITE_CONCORDIUM_TESTNET_GRPC_HOST || (typeof window !== 'undefined' ? window.location.origin : 'https://grpc.testnet.concordium.com');
+const TESTNET_GRPC_PORT = Number(import.meta.env.VITE_CONCORDIUM_TESTNET_GRPC_PORT || (typeof window !== 'undefined' ? (window.location.port ? Number(window.location.port) : (window.location.protocol === 'https:' ? 443 : 80)) : 20000));
 // Verified against Concordium Testnet; keep Vite env override for another
 // Concordium deployment without making browser storage a token source.
 const CONFIGURED_TOKEN_ID = String(import.meta.env.VITE_CONCORDIUM_NTAG_TOKEN_ID || 'hh-NTAG').trim();

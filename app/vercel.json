@@ -14,6 +14,7 @@
     { "src": "^/api/concordium/sponsored-transaction$", "dest": "/api/concordium/sponsored-transaction.js" },
     { "src": "^/api/concordium/ntag-reward-claim$", "dest": "/api/concordium/v3.js?operation=ntag-reward-claim" },
     { "src": "^/api/concordium/agent-tag-claim-reward$", "dest": "/api/concordium/v3.js?operation=agent-tag-claim-reward" },
+    { "src": "^/concordium\\.v2\\.Queries/(.*)$", "dest": "https://grpc.testnet.concordium.com:20000/concordium.v2.Queries/$1" },
     { "src": "^/api/concordium/mcp$", "dest": "/api/concordium/v3.js?operation=mcp" },
     { "src": "^/api/concordium/agent-tag-registration-confirm$", "dest": "/api/concordium/agent-tag-registration-confirm.js" },
     { "src": "^/api/concordium-agent-card/([a-z0-9_]+)$", "dest": "/api/concordium-agent-card.js?tag=$1" },
