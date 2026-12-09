@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import agentClaimRewardHandler from '../api/concordium/agent-tag-claim-reward.js';
+import ntagRewardHandler from '../api/concordium/ntag-reward-claim.js';
+import { sendConcordiumCcdPayment } from '../src/services/concordiumAgentRegistry.js';
+import { assertVerifiedConcordiumTagPair } from '../src/services/concordiumIdentityGate.js';
+
+function responseStub() {
+  return {
+    statusCode: 0,
+    body: null,
+    headers: {},
+    setHeader(name, value) { this.headers[name] = value; },
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+    end() { return this; },
+  };
+}
+
+test('NTAG reward endpoints do not submit transactions without owner review', async () => {
+  for (const handler of [agentClaimRewardHandler, ntagRewardHandler]) {
+    const response = responseStub();
+    await handler({ method: 'POST', headers: {}, body: { rewardId: '00000000-0000-4000-8000-000000000001' } }, response);
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.body.code, 'OWNER_REVIEW_REQUIRED');
+  }
+});
+
+test('CCD payment does not reach the wallet when the sender tag lacks Concordium ID verification', async () => {
+  const originalFetch = globalThis.fetch;
+  const transactions = [];
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      ok: true,
+      accountAddress: '4WBJM9RyoYQiwtjB1YxdqJAF1SMVyUao7KjA6fMbQKAUKarpkk',
+      registered: true,
+      verified: false,
+      error: 'Verify the owner with Concordium ID first.',
+    }),
+  });
+
+  try {
+    await assert.rejects(
+      sendConcordiumCcdPayment({
+        signAndSendTransaction(...args) { transactions.push(args); },
+      }, '4WBJM9RyoYQiwtjB1YxdqJAF1SMVyUao7KjA6fMbQKAUKarpkk',
+      '4WBJM9RyoYQiwtjB1YxdqJAF1SMVyUao7KjA6fMbQKAUKarpkk', 1, {
+        ownerTag: 'sender',
+        recipientTag: 'recipient',
+      }),
+      /Concordium ID first/,
+    );
+    assert.equal(transactions.length, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('NTAG transfer eligibility rejects an unverified participant before wallet submission', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      ok: true,
+      accountAddress: '4WBJM9RyoYQiwtjB1YxdqJAF1SMVyUao7KjA6fMbQKAUKarpkk',
+      registered: true,
+      verified: false,
+      error: 'Verify the owner with Concordium ID first.',
+    }),
+  });
+
+  try {
+    await assert.rejects(
+      assertVerifiedConcordiumTagPair(
+        'sender',
+        '4WBJM9RyoYQiwtjB1YxdqJAF1SMVyUao7KjA6fMbQKAUKarpkk',
+        'recipient',
+        '4WBJM9RyoYQiwtjB1YxdqJAF1SMVyUao7KjA6fMbQKAUKarpkk',
+      ),
+      /Concordium ID first/,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

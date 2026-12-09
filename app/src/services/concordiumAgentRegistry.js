@@ -1,3 +1,5 @@
+import { assertVerifiedConcordiumTagPair } from './concordiumIdentityGate.js';
+
 ﻿const CONCORDIUM_REGISTRY_API = 'https://agent-registry-mcp.concordium.com';
 const CONCORDIUM_MCP_API = `${CONCORDIUM_REGISTRY_API}/mcp`;
 const NAIRATAG_EVM_NAMESPACE = 'eip155:42220';
@@ -549,6 +551,8 @@ export async function submitConcordiumAgentTagRegistration({ session, tag, signa
       status: 'indexing',
       tag: cleanTag,
       transactionHash,
+      sponsor: prepared.sponsor,
+      sponsored: true,
       error: 'The sponsored registration was submitted. Concordium is still confirming it; check status before retrying.',
     };
   }
@@ -556,7 +560,8 @@ export async function submitConcordiumAgentTagRegistration({ session, tag, signa
     throw new Error('The Agent Registry registration did not finalize successfully.');
   }
 
-  return confirmConcordiumAgentTagRegistration({ tag: cleanTag, accountAddress: owner, transactionHash, signal });
+  const confirmed = await confirmConcordiumAgentTagRegistration({ tag: cleanTag, accountAddress: owner, transactionHash, signal });
+  return { ...confirmed, sponsor: prepared.sponsor, sponsored: true };
 }
 
 export async function confirmConcordiumAgentTagRegistration({ tag, accountAddress, transactionHash, signal }) {
@@ -992,7 +997,14 @@ export async function fetchConcordiumHumanProofStatus(account, { subjectRef, bad
  * Produces an on-chain receipt linking the autonomous task/booking back to the agent's verified
  * account for EU AI Act Article 12 compliance audit trails.
  */
-export async function sendConcordiumCcdPayment(connection, senderAccount, recipientAccount, amountCcd, { memo = '', taskId = '', bookingId = '', tag = '' } = {}) {
+export async function sendConcordiumCcdPayment(connection, senderAccount, recipientAccount, amountCcd, {
+  memo = '',
+  taskId = '',
+  bookingId = '',
+  tag = '',
+  ownerTag = '',
+  recipientTag = '',
+} = {}) {
   if (!connection) {
     throw new Error('Connect your Concordium Browser Wallet to pay with testnet CCD.');
   }
@@ -1004,6 +1016,8 @@ export async function sendConcordiumCcdPayment(connection, senderAccount, recipi
   if (!Number.isFinite(ccdVal) || ccdVal <= 0) {
     throw new Error('Enter a valid CCD payment amount (greater than 0).');
   }
+
+  await assertVerifiedConcordiumTagPair(ownerTag, senderAccount, recipientTag, recipientAccount);
 
   const { AccountAddress, AccountTransactionType, CcdAmount } = await import('@concordium/web-sdk');
   
@@ -1031,8 +1045,6 @@ export async function sendConcordiumCcdPayment(connection, senderAccount, recipi
     article12Compliant: true,
   };
 }
-
-
 
 
 

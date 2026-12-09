@@ -6,6 +6,7 @@ import {
   claimConflictMessage,
   claimConflictStatus,
   databaseRpc,
+  isCanonicalTagAvailable,
   normalizeAccount,
   normalizeTag,
   parseBody,
@@ -29,6 +30,14 @@ export default async function handler(req, res) {
       const identityType = String(body.identityType || '').trim().toLowerCase();
       if (identityType !== 'human' && identityType !== 'agent') {
         return send(res, 400, { ok: false, error: 'Choose a human or agent tag.' });
+      }
+      if (!await isCanonicalTagAvailable(tag)) {
+        return send(res, 200, {
+          ok: true,
+          available: false,
+          code: 'tag_claimed',
+          error: 'This NairaTag is already claimed in the shared NairaTag namespace.',
+        });
       }
       const status = await databaseRpc('concordium_check_tag_claim_v2', {
         p_tag: tag,
@@ -58,6 +67,13 @@ export default async function handler(req, res) {
     const identityType = String(body.identityType || '').trim().toLowerCase();
     if (identityType !== 'human' && identityType !== 'agent') {
       return send(res, 400, { ok: false, error: 'Choose a human or agent tag.' });
+    }
+    if (!await isCanonicalTagAvailable(tag)) {
+      return send(res, 409, {
+        ok: false,
+        code: 'tag_claimed',
+        error: 'This NairaTag is already claimed in the shared NairaTag namespace.',
+      });
     }
     const identityIdHash = createHash('sha256')
       .update('nairatag:concordium-account:' + controller, 'utf8')

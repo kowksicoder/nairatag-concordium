@@ -11,7 +11,11 @@
 
 import { isAddress, getAddress } from 'viem';
 
-const RESOLVER_API_BASE = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_NAIRATAG_RESOLVER_API) || (typeof process !== 'undefined' && process.env?.VITE_NAIRATAG_RESOLVER_API) || 'https://nairatag.ng/api/claims';
+const RESOLVER_API_BASE = (
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_NAIRATAG_RESOLVER_API)
+  || (typeof process !== 'undefined' && process.env?.VITE_NAIRATAG_RESOLVER_API)
+  || 'https://www.nairatag.ng/api/claims'
+).replace(/^(https?:\/\/)nairatag\.ng(?=\/|$)/i, '$1www.nairatag.ng');
 const SUPABASE_URL = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_URL) || (typeof process !== 'undefined' && process.env?.VITE_SUPABASE_URL) || 'https://bbpdupijsgdghemfpijr.supabase.co';
 
 /**
@@ -202,7 +206,7 @@ export async function checkTagAvailability(rawTag, walletAddress = null) {
     });
 
     const data = await res.json();
-    if (res.status === 200 && data.ok) {
+    if (res.status === 200 && data.ok && data.available === true) {
       return {
         available: true,
         canonicalTag: norm.canonicalTag,
@@ -210,16 +214,19 @@ export async function checkTagAvailability(rawTag, walletAddress = null) {
       };
     }
 
+    const isTaken = data.isTaken === true || data.code === 'tag_claimed';
     return {
       available: false,
-      isTaken: Boolean(data.isTaken),
+      isTaken,
       walletRestricted: Boolean(data.walletRestricted),
-      reason: data.reason || (data.isTaken ? `${norm.canonicalTag} is already taken.` : 'Tag is not available.'),
+      unavailable: typeof data.available !== 'boolean' || res.status >= 500,
+      reason: data.reason || (isTaken ? `${norm.canonicalTag} is already taken.` : 'Tag is not available.'),
       existingTag: data.existingTag || null
     };
   } catch (err) {
     return {
       available: false,
+      unavailable: true,
       reason: `Could not reach availability server: ${err.message}`
     };
   }

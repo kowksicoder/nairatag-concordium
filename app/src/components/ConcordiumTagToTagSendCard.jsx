@@ -52,11 +52,17 @@ function cleanInputTag(value) {
   return String(value || '').trim().replace(/^[₦@#]/, '');
 }
 
-export default function ConcordiumTagToTagSendCard({ initialSenderTag = '', initialRecipient = '' }) {
+export default function ConcordiumTagToTagSendCard({
+  initialSenderTag = '',
+  initialRecipient = '',
+  initialAmount = '1',
+  initialAsset = 'CCD',
+  onReceipt,
+}) {
   const [senderTag, setSenderTag] = useState(cleanInputTag(initialSenderTag));
   const [recipientTag, setRecipientTag] = useState(cleanInputTag(initialRecipient));
-  const [amount, setAmount] = useState('1');
-  const [asset, setAsset] = useState('CCD');
+  const [amount, setAmount] = useState(String(initialAmount));
+  const [asset, setAsset] = useState(initialAsset);
   const [session, setSession] = useState(() => getActiveConcordiumWallet());
   const [connecting, setConnecting] = useState(false);
   const [senderTagLookupStatus, setSenderTagLookupStatus] = useState('');
@@ -77,6 +83,18 @@ export default function ConcordiumTagToTagSendCard({ initialSenderTag = '', init
   useEffect(() => {
     setRecipientTag(cleanInputTag(initialRecipient));
   }, [initialRecipient]);
+
+  useEffect(() => {
+    setAmount(String(initialAmount));
+  }, [initialAmount]);
+
+  useEffect(() => {
+    if (CONCORDIUM_SEND_ASSETS.some((item) => item.id === initialAsset && item.enabled)) {
+      setAsset(initialAsset);
+    } else {
+      setAsset('CCD');
+    }
+  }, [initialAsset]);
 
   useEffect(() => {
     let cancelled = false;
@@ -223,6 +241,7 @@ export default function ConcordiumTagToTagSendCard({ initialSenderTag = '', init
       });
       setReceipt(result);
       setStatus('Transaction submitted to Concordium Testnet.');
+      onReceipt?.(result);
     } catch (cause) {
       setStatus('');
       setError(cause?.message || 'Could not submit the sponsored transfer.');
@@ -341,6 +360,9 @@ export default function ConcordiumTagToTagSendCard({ initialSenderTag = '', init
 
       {status && <div role="status" style={{ marginTop: 12, color: '#0f766e', fontSize: 12, fontWeight: 650 }}>{status}</div>}
       {receipt?.a2aTaskId && <div role="status" style={{ marginTop: 8, color: 'var(--text-muted, #64748b)', fontSize: 11 }}>A2A agent preflight · {receipt.a2aTaskId}</div>}
+      {receipt?.sponsored && <div role="status" style={{ marginTop: 8, padding: '7px 9px', borderRadius: 9, background: 'rgba(15, 118, 110, 0.07)', color: '#0f766e', fontSize: 11, lineHeight: 1.4 }}>
+        Sponsored by NairaTag{receipt.sponsor ? ` · ${String(receipt.sponsor).slice(0, 9)}…${String(receipt.sponsor).slice(-7)}` : ''} · fee paid
+      </div>}
       {error && <div role="alert" style={{ marginTop: 12, color: '#b42318', fontSize: 12, lineHeight: 1.5 }}>{error}</div>}
       {receipt?.explorerUrl && <a href={receipt.explorerUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 11, color: '#0f766e', fontSize: 12, fontWeight: 750 }}>
         View submitted transaction on CCDScan <ExternalLink size={13} />

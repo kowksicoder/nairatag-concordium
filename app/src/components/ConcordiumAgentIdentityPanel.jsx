@@ -11,7 +11,7 @@ const panelStyle = {
   background: 'var(--surface-2, #f8fafc)',
 };
 
-export default function ConcordiumAgentIdentityPanel({ agent, activeEvmAddress, profileOwnerAddress, evmProvider }) {
+export default function ConcordiumAgentIdentityPanel({ agent, ownerTag, activeEvmAddress, profileOwnerAddress, evmProvider }) {
   const nativeAgentMode = agent?.profileType === 'concordium-agent';
   const initialBadge = agent?.concordium?.badge || agent?.concordiumBadge || '';
   const agentBadge = String(initialBadge || '').trim().replace(/^.*cis-2:/i, '');
@@ -260,6 +260,8 @@ export default function ConcordiumAgentIdentityPanel({ agent, activeEvmAddress, 
         ccdAmount,
         {
           tag: cleanTag,
+          ownerTag,
+          recipientTag: cleanTag,
           memo: `${ccdPurpose} (₦${cleanTag})`,
         }
       );

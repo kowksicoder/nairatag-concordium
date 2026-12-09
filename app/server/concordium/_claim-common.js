@@ -26,6 +26,8 @@ const ALLOWED_ORIGINS = new Set([
   'https://nairatag-concordium-hazel.vercel.app',
   'http://localhost:5173',
   'http://127.0.0.1:5173',
+  'http://localhost:5174',
+  'http://127.0.0.1:5174',
   ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
   ...(process.env.CONCORDIUM_CLAIM_ALLOWED_ORIGINS || '').split(',').map((origin) => origin.trim()).filter(Boolean),
 ]);
@@ -63,6 +65,27 @@ export function normalizeTag(raw) {
     throw Object.assign(new Error('Enter a valid 3–32 character NairaTag.'), { status: 400 });
   }
   return tag.toLowerCase();
+}
+
+export async function isCanonicalTagAvailable(tag) {
+  const url = new URL('https://nairatag.ng/api/claims');
+  url.searchParams.set('action', 'check');
+  url.searchParams.set('tag', tag);
+  let response;
+  try {
+    response = await fetch(url, {
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch {
+    throw Object.assign(new Error('The shared NairaTag availability service is temporarily unavailable.'), { status: 503 });
+  }
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result.ok !== true || typeof result.available !== 'boolean') {
+    throw Object.assign(new Error('The shared NairaTag availability service could not verify this tag.'), { status: 503 });
+  }
+  return result.available;
 }
 
 export function normalizeAccount(raw) {

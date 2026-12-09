@@ -481,6 +481,7 @@ export async function submitConcordiumTagLink({
 
   let transactionHash;
   let sponsored = false;
+  let sponsorAccount = null;
   if (authorization.operation === 'claim') {
     const response = await fetch('/api/concordium/sponsored-transaction', {
       method: 'POST',
@@ -545,6 +546,7 @@ export async function submitConcordiumTagLink({
     if (!await Transaction.verifySignature(sponsoredTransaction, sponsoredTransaction.signatures.sponsor, sponsorInfo)) {
       throw new Error('The Concordium sponsor signature could not be verified.');
     }
+    sponsorAccount = prepared.sponsor;
 
     // The connected user still reviews and signs; the sponsor pays the network fee.
     const walletTransaction = prepared.sponsoredTransaction;
@@ -597,6 +599,7 @@ export async function submitConcordiumTagLink({
     identityType,
     resolverVersion,
     sponsored,
+    sponsor: sponsorAccount,
   };
 }
 

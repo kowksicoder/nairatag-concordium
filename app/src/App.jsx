@@ -226,11 +226,13 @@ import { CONCORDIUM_TESTNET, concordiumTransactionExplorerUrl, fetchConcordiumHu
 import { CONCORDIUM_WALLET_SESSION_EVENT, connectConcordiumTestnetWallet, getActiveConcordiumWallet } from './services/concordiumWallet.js';
 import ConcordiumAgentIdentityPanel from './components/ConcordiumAgentIdentityPanel.jsx';
 import ConcordiumHumanVerificationBadge from './components/ConcordiumHumanVerificationBadge.jsx';
+import ConcordiumAgenticChat from './components/ConcordiumAgenticChat.jsx';
 import ConcordiumTagLinkCard from './components/ConcordiumTagLinkCard.jsx';
 import ConcordiumTagClaimCard from './components/ConcordiumTagClaimCard.jsx';
 import { recordConfirmedPaymentSpin } from './services/wheelRewards.js';
 import { getArcRewardState, markArcNotificationsRead, submitArcRewardAction } from './services/celoRewards.js';
 import { getArcAgentCompletedTaskCount, listArcTasks, startArcTask, submitArcTask } from './services/celoTasks.js';
+import { getConcordiumTaskIdentity, listConcordiumTasks, loadConcordiumTaskProgress, startConcordiumTask, submitConcordiumTask } from './services/concordiumTasks.js';
 import { saveDurableTask, updateTaskState, getDurableTasks } from './services/durableTaskStore.js';
 import { prepareTaskMilestonePayment } from './services/unifiedPaymentEngine.js';
 import { IN_HOUSE_TASKS, claimInHouseVoucher, getInHouseVouchers, syncInHouseVouchers } from './services/inHouseTasks.js';
@@ -1085,6 +1087,10 @@ function ArcAppShell() {
 
     // Must have either text or an attached file
     if (!textToSend && !fileToSend) return;
+    if (IS_CONCORDIUM_SITE) {
+      showToast('Concordium agent-chat execution is not enabled yet. No external runtime was called.', 'info');
+      return;
+    }
     if (!walletAddress) {
       setIsConnectModalOpen(true);
       showToast(IS_CONCORDIUM_SITE ? 'Sign in to save this chat.' : 'Connect a Celo wallet to start a saved chat.', 'info');
@@ -1418,6 +1424,7 @@ function ArcAppShell() {
 
   // Wallet & Network State
   const [walletAddress, setWalletAddress] = useState(null);
+  const [concordiumChatReceipts, setConcordiumChatReceipts] = useState([]);
   const [concordiumAccount, setConcordiumAccount] = useState(() => getActiveConcordiumWallet()?.account || null);
   const [concordiumWalletConnecting, setConcordiumWalletConnecting] = useState(false);
   const [chainId, setChainId] = useState(null);
@@ -1462,7 +1469,6 @@ function ArcAppShell() {
   const [isSendReviewModalOpen, setIsSendReviewModalOpen] = useState(false);
   const [isCelebrationOpen, setIsCelebrationOpen] = useState(false);
   const [celebrationDetails, setCelebrationDetails] = useState(null);
-  const notifiedConcordiumClaimRewards = useRef(new Set());
   const concordiumAgentRegistrationRetryRef = useRef(null);
   const [welcomeDetails, setWelcomeDetails] = useState(null);
   const [isClaimModalOpen, setIsClaimModalOpen] = useState(false);
@@ -1491,6 +1497,9 @@ function ArcAppShell() {
   const [inHouseVouchers, setInHouseVouchers] = useState([]);
   const [rewardsInitialPage, setRewardsInitialPage] = useState(null);
   const [taskSubmissionDraft, setTaskSubmissionDraft] = useState('');
+  const [concordiumTaskIdentity, setConcordiumTaskIdentity] = useState({ status: 'unchecked' });
+  const [concordiumTaskActionBusy, setConcordiumTaskActionBusy] = useState(false);
+  const [concordiumTaskProgressBusy, setConcordiumTaskProgressBusy] = useState(false);
   const [userPoints, setUserPoints] = useState(0);
   const [arcRewardsError, setArcRewardsError] = useState('');
   const [activeEscrowStep, setActiveEscrowStep] = useState(2);
@@ -1563,8 +1572,21 @@ function ArcAppShell() {
       setBackendTasks([]);
       setTaskProgress({});
       setTasksError('');
-      setTasksLoading(false);
-      return;
+      setTasksLoading(true);
+      let active = true;
+      listConcordiumTasks()
+        .then(({ tasks }) => {
+          if (!active) return;
+          setBackendTasks(tasks);
+          setTasksError('');
+        })
+        .catch((error) => {
+          if (!active) return;
+          setBackendTasks([]);
+          setTasksError(error?.message || 'Could not load the Concordium task catalog.');
+        })
+        .finally(() => { if (active) setTasksLoading(false); });
+      return () => { active = false; };
     }
     let active = true;
     setTasksLoading(true);
@@ -1596,6 +1618,25 @@ function ArcAppShell() {
       window.removeEventListener('nairatag-tasks-updated', handleTasksUpdated);
     };
   }, [walletAddress, tasksRefreshKey]);
+
+  useEffect(() => {
+    if (!IS_CONCORDIUM_SITE) return undefined;
+    let active = true;
+    const tag = myTag?.network === 'Concordium Testnet' ? myTag.tag : '';
+    if (!concordiumAccount || !tag) {
+      setConcordiumTaskIdentity({ status: 'required' });
+      return () => { active = false; };
+    }
+    setConcordiumTaskIdentity({ status: 'checking' });
+    getConcordiumTaskIdentity(concordiumAccount, tag)
+      .then((identity) => {
+        if (active) setConcordiumTaskIdentity({ ...identity, status: identity.eligible ? 'verified' : 'required' });
+      })
+      .catch((error) => {
+        if (active) setConcordiumTaskIdentity({ status: 'unavailable', error: error?.message || 'Could not check Concordium ID status.' });
+      });
+    return () => { active = false; };
+  }, [concordiumAccount, myTag?.network, myTag?.tag]);
 
   const taskStatusCounts = useMemo(() => {
     let open = 0;
@@ -1719,6 +1760,7 @@ function ArcAppShell() {
 
   // Claim Tag State
   const [claimInput, setClaimInput] = useState('');
+  const [claimInitialIdentityType, setClaimInitialIdentityType] = useState('human');
   const [claimStatus, setClaimStatus] = useState(null);
   const [isClaiming, setIsClaiming] = useState(false);
   const [claimRegSlide, setClaimRegSlide] = useState(0);
@@ -2448,7 +2490,31 @@ function ArcAppShell() {
 
   const handleStartTask = async (task) => {
     if (IS_CONCORDIUM_SITE) {
-      showToast('The task directory is visible. Concordium task updates are not connected yet.', 'info');
+      const session = getActiveConcordiumWallet();
+      const tag = myTag?.network === 'Concordium Testnet' ? myTag.tag : '';
+      if (!session?.connection || !session.account || !tag) {
+        showToast('Connect your Concordium Wallet and load your claimed tag first.', 'info');
+        return;
+      }
+      if (concordiumTaskIdentity.status !== 'verified') {
+        showToast(concordiumTaskIdentity.error || 'Register this tag and verify it with Concordium ID before starting tasks.', 'error');
+        return;
+      }
+      setConcordiumTaskActionBusy(true);
+      try {
+        const progress = await startConcordiumTask({
+          connection: session.connection,
+          account: session.account,
+          tag,
+          taskId: task.id,
+        });
+        setTaskProgress((previous) => ({ ...previous, [task.id]: progress }));
+        showToast('Task started and recorded for your Concordium identity.', 'success');
+      } catch (error) {
+        showToast(error.message || 'Could not start this Concordium task.', 'error', 4000);
+      } finally {
+        setConcordiumTaskActionBusy(false);
+      }
       return;
     }
     if (!walletAddress) {
@@ -2482,7 +2548,38 @@ function ArcAppShell() {
 
   const handleSubmitTask = async (task) => {
     if (IS_CONCORDIUM_SITE) {
-      showToast('Concordium task submissions are not connected yet.', 'info');
+      const submission = taskSubmissionDraft.trim();
+      if (submission.length < 8) {
+        showToast('Add a submission link or a short description of your completed work.', 'error');
+        return;
+      }
+      const session = getActiveConcordiumWallet();
+      const tag = myTag?.network === 'Concordium Testnet' ? myTag.tag : '';
+      if (!session?.connection || !session.account || !tag) {
+        showToast('Connect your Concordium Wallet and load your claimed tag first.', 'info');
+        return;
+      }
+      if (concordiumTaskIdentity.status !== 'verified') {
+        showToast(concordiumTaskIdentity.error || 'Verify this tag with Concordium ID before submitting task work.', 'error');
+        return;
+      }
+      setConcordiumTaskActionBusy(true);
+      try {
+        const progress = await submitConcordiumTask({
+          connection: session.connection,
+          account: session.account,
+          tag,
+          taskId: task.id,
+          submission,
+        });
+        setTaskProgress((previous) => ({ ...previous, [task.id]: progress }));
+        setTaskSubmissionDraft('');
+        showToast('Task submission signed and recorded for review.', 'success');
+      } catch (error) {
+        showToast(error.message || 'Could not submit this Concordium task.', 'error', 4000);
+      } finally {
+        setConcordiumTaskActionBusy(false);
+      }
       return;
     }
     const submission = taskSubmissionDraft.trim();
@@ -2524,6 +2621,33 @@ function ArcAppShell() {
       });
     } catch (error) {
       showToast(error.message || 'Could not submit this task.', 'error', 4000);
+    }
+  };
+
+  const handleRefreshConcordiumTaskProgress = async () => {
+    const session = getActiveConcordiumWallet();
+    const tag = myTag?.network === 'Concordium Testnet' ? myTag.tag : '';
+    if (!session?.connection || !session.account || !tag) {
+      showToast('Connect Concordium Wallet and load your claimed tag first.', 'info');
+      return;
+    }
+    if (concordiumTaskIdentity.status !== 'verified') {
+      showToast(concordiumTaskIdentity.error || 'Register this tag and verify it with Concordium ID first.', 'error');
+      return;
+    }
+    setConcordiumTaskProgressBusy(true);
+    try {
+      const progress = await loadConcordiumTaskProgress({
+        connection: session.connection,
+        account: session.account,
+        tag,
+      });
+      setTaskProgress(progress);
+      showToast('Your Concordium task progress is up to date.', 'success');
+    } catch (error) {
+      showToast(error.message || 'Could not load Concordium task progress.', 'error', 4000);
+    } finally {
+      setConcordiumTaskProgressBusy(false);
     }
   };
 
@@ -2610,6 +2734,8 @@ function ArcAppShell() {
           {
             taskId: task.id,
             tag: workerTag,
+            ownerTag: myTag?.tag,
+            recipientTag: task.assignedWorkerTag,
             memo: `Milestone Escrow: ${task.title} · EU AI Act Art. 12`,
           }
         );
@@ -2931,6 +3057,10 @@ function ArcAppShell() {
   const handleSendAgentChat = async (agentId, userText) => {
     const text = (userText || agentChatInput).trim();
     if (!text) return;
+    if (IS_CONCORDIUM_SITE) {
+      showToast('Concordium agent-chat execution is not enabled yet. No external runtime was called.', 'info');
+      return;
+    }
     if (!walletAddress) {
       setIsConnectModalOpen(true);
       showToast(IS_CONCORDIUM_SITE ? 'Sign in to start a saved agent chat.' : 'Connect a Celo wallet to start a saved agent chat.', 'info');
@@ -3456,7 +3586,7 @@ function ArcAppShell() {
         : await checkArcTagAvailability(clean, walletAddress);
       setClaimStatus(res);
     } catch (e) {
-      setClaimStatus({ available: false, reason: e.message });
+      setClaimStatus({ available: false, unavailable: true, reason: e.message });
     }
   };
 
@@ -3541,84 +3671,14 @@ function ArcAppShell() {
     }
   };
 
-  const requestConcordiumAgentClaimReward = useCallback(async (rewardId, cleanTag) => {
-    if (!rewardId) {
-      setCelebrationDetails((current) => current?.cleanTag === cleanTag
-        ? { ...current, ntagRewardStatus: 'unavailable', ntagRewardMessage: 'The claim is confirmed, but its NTAG reward record is not available yet.' }
-        : current);
-      return;
-    }
-
-    setCelebrationDetails((current) => current?.cleanTag === cleanTag
-      ? { ...current, ntagRewardBusy: true, ntagRewardStatus: current.ntagRewardStatus || 'queued' }
-      : current);
-    try {
-      const response = await fetch('/api/concordium/agent-tag-claim-reward', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        cache: 'no-store',
-        body: JSON.stringify({ rewardId }),
-      });
-      const result = await response.json().catch(() => ({}));
-      if (result.status === 'minted' && result.ok) {
-        setCelebrationDetails((current) => current?.cleanTag === cleanTag
-          ? {
-            ...current,
-            ntagRewardBusy: false,
-            ntagRewardStatus: 'minted',
-            ntagRewardAmount: result.amount || '10',
-            ntagRewardTxHash: result.transactionHash,
-            ntagRewardExplorerUrl: result.explorerUrl,
-          }
-          : current);
-        if (!notifiedConcordiumClaimRewards.current.has(rewardId)) {
-          notifiedConcordiumClaimRewards.current.add(rewardId);
-          await sendNotificationAlert({
-            title: '10 NTAG received',
-            body: `Your agent tag ₦${cleanTag.toUpperCase()} earned 10 NTAG on Concordium Testnet.`,
-            type: 'reward',
-            icon: '✦',
-            actionLabel: 'View transaction',
-            url: result.explorerUrl || '/#rewards',
-            showToast: true,
-            showSystemNotification: true,
-          });
-        }
-        return;
-      }
-      if (result.status === 'pending' || result.status === 'queued') {
-        setCelebrationDetails((current) => current?.cleanTag === cleanTag
-          ? {
-            ...current,
-            ntagRewardBusy: false,
-            ntagRewardStatus: result.status,
-            ntagRewardTxHash: result.transactionHash || current.ntagRewardTxHash || null,
-            ntagRewardExplorerUrl: result.explorerUrl || current.ntagRewardExplorerUrl || null,
-            ntagRewardMessage: result.message || 'The sponsored mint is processing. NTAG will show as received after CCDScan confirms it.',
-          }
-          : current);
-        return;
-      }
-      if (result.status === 'failed') {
-        setCelebrationDetails((current) => current?.cleanTag === cleanTag
-          ? { ...current, ntagRewardBusy: false, ntagRewardStatus: 'failed', ntagRewardMessage: result.error || 'The NTAG mint was rejected; it has not been counted as received.' }
-          : current);
-        return;
-      }
-      throw new Error(result.error || 'The sponsored NTAG reward could not be confirmed yet.');
-    } catch (error) {
-      setCelebrationDetails((current) => current?.cleanTag === cleanTag
-        ? {
-          ...current,
-          ntagRewardBusy: false,
-          ntagRewardStatus: 'unavailable',
-          ntagRewardMessage: error?.message || 'The claim is confirmed. NTAG reward status could not be loaded yet.',
-        }
-        : current);
-    }
-  }, []);
-
   const handleConcordiumClaimed = (claim) => {
+    recordConcordiumChatReceipt({
+      transactionHash: claim.transactionHash,
+      tag: `₦${claim.cleanTag}`,
+      asset: 'claim',
+      status: 'confirmed',
+      sponsored: claim.sponsored === true,
+    });
     if (claim.identityType !== 'agent') {
       setMyTag({
         tag: claim.cleanTag,
@@ -3644,25 +3704,53 @@ function ArcAppShell() {
       network: 'Concordium Testnet',
       explorerUrl: claim.explorerUrl,
       identityType: claim.identityType,
+      sponsored: claim.sponsored === true,
+      sponsor: claim.sponsor || null,
       ntagRewardId: claim.identityType === 'agent' ? claim.ntagRewardId : null,
       ntagRewardAmount: claim.identityType === 'agent' ? (claim.ntagRewardAmount || '10') : null,
-      ntagRewardStatus: claim.identityType === 'agent' ? 'queued' : null,
+      ntagRewardStatus: claim.identityType === 'agent' ? 'locked' : null,
+      ntagRewardMessage: claim.identityType === 'agent'
+        ? 'Register this tag and verify its owner with Concordium ID. Reward minting is paused until an owner-reviewed transaction flow is available.'
+        : null,
       ntagRewardBusy: false,
       agentRegistryStatus: claim.identityType === 'agent' ? 'preparing' : null,
     });
     setIsCelebrationOpen(true);
-    if (claim.identityType === 'agent') {
-      void requestConcordiumAgentClaimReward(claim.ntagRewardId, claim.cleanTag);
-    }
+  };
+
+  const recordConcordiumChatReceipt = (receipt) => {
+    if (!receipt?.transactionHash) return;
+    setConcordiumChatReceipts((current) => [
+      {
+        transactionHash: receipt.transactionHash,
+        tag: receipt.tag,
+        amount: receipt.amount,
+        asset: receipt.asset,
+        status: receipt.status || 'submitted',
+        sponsored: receipt.sponsored === true,
+      },
+      ...current.filter((item) => item.transactionHash !== receipt.transactionHash),
+    ].slice(0, 5));
   };
 
   const handleConcordiumAgentRegistrationUpdate = (update) => {
+    if (update?.transactionHash) {
+      recordConcordiumChatReceipt({
+        transactionHash: update.transactionHash,
+        tag: `₦${update.tag || ''}`,
+        asset: 'Agent Registry registration',
+        status: update.status === 'registered' ? 'confirmed' : 'submitted',
+        sponsored: update.sponsored === true,
+      });
+    }
     setCelebrationDetails((current) => current?.cleanTag === update?.tag
       ? {
         ...current,
         agentRegistryStatus: update.status,
         agentRegistryTokenId: update.tokenId || current.agentRegistryTokenId || null,
         agentRegistryTxHash: update.transactionHash || current.agentRegistryTxHash || null,
+        agentRegistrySponsor: update.sponsor || current.agentRegistrySponsor || null,
+        agentRegistrySponsored: update.sponsored === true || current.agentRegistrySponsored === true,
         agentRegistryExplorerUrl: update.explorerUrl || current.agentRegistryExplorerUrl || null,
         agentRegistryUri: update.agentUri || current.agentRegistryUri || null,
         agentRegistryError: update.error || '',
@@ -3714,6 +3802,16 @@ function ArcAppShell() {
 
         {/* Center: Desktop Navigation Tabs (Hidden on mobile) */}
         <nav className="app-nav-tabs desktop-only">
+          {IS_CONCORDIUM_SITE && (
+            <button
+              type="button"
+              className={`nav-tab-btn ${mainTab === 'chat' ? 'active' : ''}`}
+              onClick={() => setMainTab('chat')}
+            >
+              <MessageSquare size={14} />
+              <span>Chat</span>
+            </button>
+          )}
           <button
             type="button"
             className={`nav-tab-btn ${mainTab === 'claim' ? 'active' : ''}`}
@@ -3747,14 +3845,16 @@ function ArcAppShell() {
             <Send size={14} />
             <span>{IS_CONCORDIUM_SITE ? 'Swap' : 'Pay'}</span>
           </button>
-          <button
-            type="button"
-            className={`nav-tab-btn ${mainTab === 'chat' ? 'active' : ''}`}
-            onClick={() => setMainTab('chat')}
-          >
-            <MessageSquare size={14} />
-            <span>Chat</span>
-          </button>
+          {!IS_CONCORDIUM_SITE && (
+            <button
+              type="button"
+              className={`nav-tab-btn ${mainTab === 'chat' ? 'active' : ''}`}
+              onClick={() => setMainTab('chat')}
+            >
+              <MessageSquare size={14} />
+              <span>Chat</span>
+            </button>
+          )}
         </nav>
 
         {/* Right Side: Search Icon + More (···) + Connect Pill */}
@@ -3963,10 +4063,10 @@ function ArcAppShell() {
                 className="wallet-btn-pill header-connect-pill"
                 onClick={handleConnectConcordiumWallet}
                 disabled={concordiumWalletConnecting}
-                aria-label="Connect Concordium Wallet"
+                aria-label="Connect"
               >
                 <Wallet size={16} />
-                <span>{concordiumWalletConnecting ? 'Connecting…' : 'Connect Concordium Wallet'}</span>
+                <span>{concordiumWalletConnecting ? 'Connecting…' : 'Connect'}</span>
               </button>
             )
           ) : walletAddress ? (
@@ -4483,10 +4583,13 @@ function ArcAppShell() {
                         ? 'checking'
                         : claimStatus?.available
                           ? 'available'
-                          : claimInput.trim()
+                          : claimStatus?.isTaken
                             ? 'taken'
+                          : claimInput.trim()
+                            ? 'unavailable'
                             : ''
                         }`}
+                      title={claimStatus?.reason || undefined}
                     >
                       {claimStatus?.loading ? (
                         <>
@@ -4501,7 +4604,7 @@ function ArcAppShell() {
                       ) : claimInput.trim() ? (
                         <>
                           <X size={12} strokeWidth={2.8} />
-                          <span>Taken</span>
+                          <span>{claimStatus?.isTaken ? 'Taken' : claimStatus?.unavailable ? 'Check failed' : 'Unavailable'}</span>
                         </>
                       ) : (
                         <span>Ready</span>
@@ -4554,6 +4657,7 @@ function ArcAppShell() {
               {IS_CONCORDIUM_SITE && (concordiumAccount || claimStatus?.available) && (
                 <ConcordiumTagClaimCard
                   tag={claimInput}
+                  initialIdentityType={claimInitialIdentityType}
                   canClaim={Boolean(claimStatus?.available)}
                   onBusyChange={setIsConcordiumClaimBusy}
                   onClaimed={handleConcordiumClaimed}
@@ -4799,15 +4903,120 @@ function ArcAppShell() {
             ─────────────────────────────────────────────────────────────────── */}
         {IS_CONCORDIUM_SITE && mainTab === 'tasks' && (
           <section className="agents-page-container" aria-labelledby="concordium-tasks-title">
-            <article className="account-wallet-card" style={{ maxWidth: '640px', margin: '0 auto' }}>
-              <span className="account-dashboard-eyebrow">CONCORDIUM TESTNET</span>
-              <h1 id="concordium-tasks-title" style={{ margin: '8px 0' }}>Tasks and bounties</h1>
-              <p style={{ margin: '0 0 16px' }}>Task listings and bounty payments are not enabled in this Concordium deployment. Explore published Agent Cards or use Concordium Swap to send CCD tag-to-tag.</p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            <div style={{ maxWidth: 880, margin: '0 auto', display: 'grid', gap: 14 }}>
+              <article className="account-wallet-card">
+                <span className="account-dashboard-eyebrow">CONCORDIUM TESTNET · ID-GATED TASKS</span>
+                <h1 id="concordium-tasks-title" style={{ margin: '8px 0' }}>Tasks and bounties</h1>
+                <p style={{ margin: '0 0 10px' }}>
+                  Task participation requires a Concordium Testnet NairaTag with an active CIS-8004 registration and a verified 18+ Concordium ID proof.
+                  Starting or submitting asks Concordium Wallet to sign the exact task action. No task payout or chain transaction is initiated here.
+                </p>
+                <div role="status" aria-live="polite" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <ShieldCheck size={15} />
+                  <span>
+                    {!concordiumAccount
+                      ? 'Connect Concordium Wallet to check task eligibility.'
+                      : !myTag?.tag || myTag.network !== 'Concordium Testnet'
+                        ? 'Load or claim your Concordium NairaTag before participating.'
+                        : concordiumTaskIdentity.status === 'checking'
+                          ? 'Checking Agent Registry and Concordium ID…'
+                          : concordiumTaskIdentity.status === 'verified'
+                            ? `Verified · ₦${String(myTag.tag).replace(/^[₦$@#]/, '').toUpperCase()}`
+                            : concordiumTaskIdentity.status === 'unavailable'
+                              ? concordiumTaskIdentity.error
+                              : concordiumTaskIdentity.error || 'Register your tag and verify its owner with Concordium ID before participating.'}
+                  </span>
+                  {concordiumTaskIdentity.status === 'verified' && (
+                    <button
+                      type="button"
+                      className="quick-chip-btn"
+                      disabled={concordiumTaskProgressBusy}
+                      onClick={handleRefreshConcordiumTaskProgress}
+                    >
+                      {concordiumTaskProgressBusy ? 'Signing…' : 'Load my task progress'}
+                    </button>
+                  )}
+                </div>
+              </article>
+
+              {tasksLoading ? (
+                <article className="account-wallet-card" role="status">Loading the shared task catalog…</article>
+              ) : tasksError ? (
+                <article className="account-wallet-card" role="alert">
+                  <strong>Task catalog unavailable</strong>
+                  <p>{tasksError}</p>
+                </article>
+              ) : !backendTasks.length ? (
+                <article className="account-wallet-card">There are no tasks available right now.</article>
+              ) : backendTasks.map((task) => {
+                const progress = taskProgress[task.id];
+                const status = progress?.status || task.status || 'open';
+                const eligible = concordiumTaskIdentity.status === 'verified';
+                return (
+                  <article key={task.id} className="account-wallet-card" style={{ display: 'grid', gap: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+                      <div>
+                        <span className="account-dashboard-eyebrow">{task.categoryLabel || task.category || 'TASK'}</span>
+                        <h2 style={{ margin: '5px 0' }}>{task.title}</h2>
+                        <p style={{ margin: 0 }}>{task.description}</p>
+                      </div>
+                      <span className="task-progress-badge">{status.replaceAll('_', ' ')}</span>
+                    </div>
+                    {task.deliverable && (
+                      <div className="task-detail-deliverable">
+                        <strong>What to submit</strong>
+                        <span>{task.deliverable}</span>
+                      </div>
+                    )}
+                    {progress?.status === 'submitted' ? (
+                      <div role="status" className="task-submission-saved">
+                        <CheckCircle2 size={17} />
+                        <div>
+                          <strong>Submitted for review</strong>
+                          <div style={{ overflowWrap: 'anywhere' }}>{progress.submissionDeliverable}</div>
+                        </div>
+                      </div>
+                    ) : progress?.status === 'in_progress' ? (
+                      <div style={{ display: 'grid', gap: 8 }}>
+                        <label htmlFor={`concordium-task-submission-${task.id}`}>Your deliverable</label>
+                        <textarea
+                          id={`concordium-task-submission-${task.id}`}
+                          className="token-amount-field task-submission-input"
+                          rows={3}
+                          maxLength={4000}
+                          placeholder="Paste a link or describe the completed work…"
+                          value={taskSubmissionDraft}
+                          onChange={(event) => setTaskSubmissionDraft(event.target.value)}
+                          disabled={concordiumTaskActionBusy}
+                        />
+                        <button
+                          type="button"
+                          className="btn-agent-primary"
+                          onClick={() => handleSubmitTask(task)}
+                          disabled={concordiumTaskActionBusy || !eligible || taskSubmissionDraft.trim().length < 8}
+                        >
+                          <Send size={14} /> {concordiumTaskActionBusy ? 'Waiting for Concordium Wallet…' : 'Sign & submit work'}
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn-agent-primary"
+                        onClick={() => handleStartTask(task)}
+                        disabled={concordiumTaskActionBusy || !eligible || status !== 'open'}
+                      >
+                        {concordiumTaskActionBusy ? 'Waiting for Concordium Wallet…' : 'Sign & start task'} <ChevronRight size={15} />
+                      </button>
+                    )}
+                  </article>
+                );
+              })}
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 <button type="button" className="btn-action-primary" onClick={() => setMainTab('agents')}><Bot size={15} /> Browse Agent Cards</button>
                 <button type="button" className="quick-chip-btn" onClick={() => setMainTab('pay')}><Send size={15} /> Open Concordium Swap</button>
               </div>
-            </article>
+            </div>
           </section>
         )}
         {!IS_CONCORDIUM_SITE && mainTab === 'tasks' && (
@@ -5622,18 +5831,20 @@ function ArcAppShell() {
         {/* ───────────────────────────────────────────────────────────────────
             TAB 4: WALLEY-AI MINIMAL CHAT INTERFACE
             ─────────────────────────────────────────────────────────────────── */}
-        {IS_CONCORDIUM_SITE && mainTab === 'chat' && (
-          <section className="agents-page-container" aria-labelledby="concordium-chat-title">
-            <article className="account-wallet-card" style={{ maxWidth: '640px', margin: '0 auto' }}>
-              <span className="account-dashboard-eyebrow">CONCORDIUM TESTNET</span>
-              <h1 id="concordium-chat-title" style={{ margin: '8px 0' }}>Agent messaging</h1>
-              <p style={{ margin: '0 0 16px' }}>Messaging is not enabled in this Concordium deployment. You can browse registered Agent Cards and send CCD tag-to-tag with Concordium Swap.</p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                <button type="button" className="btn-action-primary" onClick={() => setMainTab('agents')}><Bot size={15} /> Browse Agent Cards</button>
-                <button type="button" className="quick-chip-btn" onClick={() => setMainTab('pay')}><Send size={15} /> Open Concordium Swap</button>
-              </div>
-            </article>
-          </section>
+        {IS_CONCORDIUM_SITE && (
+          <ConcordiumAgenticChat
+            active={mainTab === 'chat'}
+            account={concordiumAccount}
+            tag={myTag?.tag}
+            recentReceipts={concordiumChatReceipts}
+            onReceipt={recordConcordiumChatReceipt}
+            onOpenClaim={(tag, identityType) => {
+              setClaimInitialIdentityType(identityType);
+              void handleCheckClaim(tag);
+              setMainTab('claim');
+            }}
+            onOpenTasks={() => setMainTab('tasks')}
+          />
         )}
         {!IS_CONCORDIUM_SITE && mainTab === 'chat' && (
           <div className="walley-chat-screen">
@@ -6372,7 +6583,7 @@ function ArcAppShell() {
             TAB 6: REWARDS & VOUCHERS CENTER (GROUNDED IN USER REFERENCES)
             ─────────────────────────────────────────────────────────────────── */}
         {mainTab === 'rewards' && IS_CONCORDIUM_SITE && (
-          <ConcordiumNtagRewards />
+          <ConcordiumNtagRewards ownerTag={myTag?.tag || ''} />
         )}
         {mainTab === 'rewards' && !IS_CONCORDIUM_SITE && (
           <RewardsPage
@@ -6615,6 +6826,13 @@ function ArcAppShell() {
                   <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--privy-color-success-dark)' }}>{celebrationDetails.network || 'Celo Mainnet'}</div>
                 </div>
               </div>
+              {celebrationDetails.network === 'Concordium Testnet' && (
+                <div role="status" style={{ margin: '0 0 8px', padding: '7px 9px', borderRadius: 9, background: 'rgba(15, 118, 110, 0.07)', color: '#0f766e', fontSize: 11, lineHeight: 1.4 }}>
+                  {celebrationDetails.sponsored
+                    ? `Sponsored by NairaTag${celebrationDetails.sponsor ? ` · ${String(celebrationDetails.sponsor).slice(0, 9)}…${String(celebrationDetails.sponsor).slice(-7)}` : ''} · fee paid`
+                    : 'Owner-paid transaction · not sponsored'}
+                </div>
+              )}
               <a
                 href={celebrationDetails.explorerUrl}
                 target="_blank"
@@ -6650,28 +6868,17 @@ function ArcAppShell() {
                     <span style={{ fontSize: 12, fontWeight: 750, color: celebrationDetails.ntagRewardStatus === 'minted' ? '#0f766e' : 'var(--privy-color-foreground-2)' }}>
                       {celebrationDetails.ntagRewardStatus === 'minted'
                         ? `${celebrationDetails.ntagRewardAmount || '10'} NTAG received`
-                        : celebrationDetails.ntagRewardBusy
-                          ? 'Minting 10 NTAG…'
+                        : celebrationDetails.ntagRewardStatus === 'locked'
+                          ? 'Locked pending Concordium ID'
                           : celebrationDetails.ntagRewardStatus === 'failed'
                             ? 'Mint needs attention'
-                            : '10 NTAG processing'}
+                            : 'Reward status unavailable'}
                     </span>
                   </div>
                   {celebrationDetails.ntagRewardMessage && (
                     <div style={{ marginTop: 5, color: 'var(--privy-color-foreground-2)', fontSize: 11, lineHeight: 1.4 }}>
                       {celebrationDetails.ntagRewardMessage}
                     </div>
-                  )}
-                  {celebrationDetails.ntagRewardStatus !== 'minted' && celebrationDetails.ntagRewardStatus !== 'failed' && (
-                    <button
-                      type="button"
-                      className="quick-chip-btn"
-                      disabled={celebrationDetails.ntagRewardBusy || !celebrationDetails.ntagRewardId}
-                      onClick={() => requestConcordiumAgentClaimReward(celebrationDetails.ntagRewardId, celebrationDetails.cleanTag)}
-                      style={{ justifyContent: 'center', width: '100%', marginTop: 7 }}
-                    >
-                      {celebrationDetails.ntagRewardBusy ? 'Checking sponsored mint…' : 'Check NTAG reward'}
-                    </button>
                   )}
                   {celebrationDetails.ntagRewardStatus === 'minted' && celebrationDetails.ntagRewardExplorerUrl && (
                     <a href={celebrationDetails.ntagRewardExplorerUrl} target="_blank" rel="noopener noreferrer" className="quick-chip-btn" style={{ justifyContent: 'center', width: '100%', marginTop: 7 }}>
@@ -6697,6 +6904,13 @@ function ArcAppShell() {
                   {celebrationDetails.agentRegistryStatus !== 'registered' && (
                     <div style={{ marginTop: 5, color: 'var(--privy-color-foreground-2)', fontSize: 11, lineHeight: 1.4 }}>
                       The Registry transaction is sponsored. Review and approve it in Concordium Wallet; the sponsor covers its fee.
+                    </div>
+                  )}
+                  {celebrationDetails.agentRegistryStatus === 'registered' && (
+                    <div style={{ marginTop: 5, color: '#0f766e', fontSize: 11, lineHeight: 1.4 }}>
+                      {celebrationDetails.agentRegistrySponsored
+                        ? `Sponsored by NairaTag${celebrationDetails.agentRegistrySponsor ? ` · ${String(celebrationDetails.agentRegistrySponsor).slice(0, 9)}…${String(celebrationDetails.agentRegistrySponsor).slice(-7)}` : ''} · fee paid`
+                        : 'Registry transaction sponsorship not confirmed.'}
                     </div>
                   )}
                   {celebrationDetails.agentRegistryError && (
@@ -6963,7 +7177,7 @@ function ArcAppShell() {
               )}
 
               {IS_CONCORDIUM_SITE && selectedAgentProfile.profileType === 'concordium-agent' && (
-                <ConcordiumAgentIdentityPanel agent={selectedAgentProfile} />
+                <ConcordiumAgentIdentityPanel agent={selectedAgentProfile} ownerTag={myTag?.tag || ''} />
               )}
 
               {!IS_CONCORDIUM_SITE && <div className="agent-profile-card-actions">

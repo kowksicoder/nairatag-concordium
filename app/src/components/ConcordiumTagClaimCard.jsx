@@ -53,7 +53,7 @@ function shortAccount(account) {
   return value.length > 22 ? value.slice(0, 10) + '…' + value.slice(-7) : value;
 }
 
-export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaimed, onExistingClaim, onBusyChange, onAgentRegistrationUpdate, onAgentRegistrationRetryReady }) {
+export default function ConcordiumTagClaimCard({ tag, initialIdentityType = 'human', canClaim = false, onClaimed, onExistingClaim, onBusyChange, onAgentRegistrationUpdate, onAgentRegistrationRetryReady }) {
   const [session, setSession] = useState(() => getActiveConcordiumWallet());
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState('');
@@ -68,7 +68,7 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
   const [identityProofStatus, setIdentityProofStatus] = useState('idle');
   const [identityProofError, setIdentityProofError] = useState('');
   const [identityProofBusy, setIdentityProofBusy] = useState(false);
-  const [identityType, setIdentityType] = useState('human');
+  const [identityType, setIdentityType] = useState(initialIdentityType);
   const [claimEligibility, setClaimEligibility] = useState(null);
   const resolverVersion = getConfiguredConcordiumResolverVersion();
   const identityAwareResolverEnabled = resolverVersion !== 'v1';
@@ -79,6 +79,12 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
     syncWalletSession();
     return () => window.removeEventListener(CONCORDIUM_WALLET_SESSION_EVENT, syncWalletSession);
   }, []);
+
+  useEffect(() => {
+    if (initialIdentityType === 'human' || initialIdentityType === 'agent') {
+      setIdentityType(initialIdentityType);
+    }
+  }, [initialIdentityType]);
 
   useEffect(() => {
     let active = true;
@@ -216,7 +222,14 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
         setAgentRegistrationStatus('indexing');
         setAgentRegistrationError(message);
         setStage('Agent Registry registration submitted · confirming…');
-        onAgentRegistrationUpdate?.({ tag: claimRecord.cleanTag, status: 'indexing', transactionHash: registration.transactionHash, error: message });
+        onAgentRegistrationUpdate?.({
+          tag: claimRecord.cleanTag,
+          status: 'indexing',
+          transactionHash: registration.transactionHash,
+          sponsor: registration.sponsor,
+          sponsored: registration.sponsored === true,
+          error: message,
+        });
         onAgentRegistrationRetryReady?.(() => checkPendingAgentRegistration(claimRecord, registration.transactionHash));
         return registration;
       }
@@ -230,6 +243,8 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
         tokenId: registration.tokenId,
         badge: registration.badge,
         transactionHash: registration.transactionHash,
+        sponsor: registration.sponsor,
+        sponsored: registration.sponsored === true,
         explorerUrl: registration.explorerUrl,
         agentUri: registration.agentUri,
       });
@@ -257,10 +272,15 @@ export default function ConcordiumTagClaimCard({ tag, canClaim = false, onClaime
       identityType: claim.identityType || identityType,
       resolverVersion: claim.resolverVersion || resolverVersion,
     });
+    const confirmedClaim = {
+      ...record,
+      sponsored: claim.sponsored === true,
+      sponsor: claim.sponsor || null,
+    };
     setPendingSync(null);
-    setAgentClaimRecord(record);
-    onClaimed?.(record);
-    await registerClaimedAgentTag(activeSession, record);
+    setAgentClaimRecord(confirmedClaim);
+    onClaimed?.(confirmedClaim);
+    await registerClaimedAgentTag(activeSession, confirmedClaim);
   };
 
   const claimTag = async () => {

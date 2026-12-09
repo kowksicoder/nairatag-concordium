@@ -23,8 +23,18 @@ export default defineConfig({
     port: 5173,
     host: true,
     proxy: {
+      '/api/concordium/': {
+        target: 'https://nairatag-concordium-hazel.vercel.app',
+        changeOrigin: true,
+        secure: true,
+      },
+      '/api/concordium-agent-card': {
+        target: 'https://nairatag-concordium-hazel.vercel.app',
+        changeOrigin: true,
+        secure: true,
+      },
       '/api/concordium/link-permit': {
-        target: 'https://concordium.nairatag.ng',
+        target: 'https://nairatag-concordium-hazel.vercel.app',
         changeOrigin: true,
         secure: true,
       },
