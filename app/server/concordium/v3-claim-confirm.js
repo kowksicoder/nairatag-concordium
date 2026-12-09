@@ -6,8 +6,8 @@ import {
   normalizeTag,
   parseBody,
   send,
-} from '../../../server/concordium/_claim-common.js';
-import { getResolverV3TagRecord } from '../../../server/concordium/_claim-v3-common.js';
+} from './_claim-common.js';
+import { getResolverV3TagRecord } from './_claim-v3-common.js';
 
 export default async function handler(req, res) {
   const originAllowed = applyCors(req, res);

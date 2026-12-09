@@ -12,8 +12,8 @@ import {
   randomPermitNonce,
   RESOLVER_NETWORK,
   send,
-} from '../../../server/concordium/_claim-common.js';
-import { createV2ClaimPermit } from '../../../server/concordium/_claim-v2-common.js';
+} from './_claim-common.js';
+import { createV3ClaimPermit } from './_claim-v3-common.js';
 
 export default async function handler(req, res) {
   const originAllowed = applyCors(req, res);
@@ -23,12 +23,6 @@ export default async function handler(req, res) {
 
   try {
     const body = parseBody(req.body);
-    if (String(process.env.CONCORDIUM_RESOLVER_V3_INDEX || '').trim()) {
-      return send(res, 409, {
-        ok: false,
-        error: 'This deployment is using the Concordium V3 resolver for new tag claims. Refresh the app and check its resolver configuration.',
-      });
-    }
     if (body.action === 'availability') {
       const tag = normalizeTag(body.tag);
       const controller = normalizeAccount(body.controller);
@@ -70,7 +64,7 @@ export default async function handler(req, res) {
       .digest('hex');
     const nonce = randomPermitNonce();
     const expiresAt = claimExpiry();
-    const authorization = createV2ClaimPermit(tag, controller, identityType, nonce, expiresAt);
+    const authorization = createV3ClaimPermit(tag, controller, identityType, nonce, expiresAt);
     const reserved = await databaseRpc('concordium_reserve_tag_claim_detailed', {
       p_tag: tag,
       p_account_address: controller,
@@ -92,7 +86,7 @@ export default async function handler(req, res) {
       ok: true,
       operation: 'claim',
       identityType,
-      resolverVersion: 'v2',
+      resolverVersion: 'v3',
       network: 'Concordium Testnet',
       resolverNetwork: RESOLVER_NETWORK,
       ...authorization,
@@ -100,10 +94,10 @@ export default async function handler(req, res) {
     });
   } catch (error) {
     const status = Number(error?.status) || 503;
-    if (status >= 500) console.error('[Concordium V2 claim permit]', error?.message || 'unknown error');
+    if (status >= 500) console.error('[Concordium V3 claim permit]', error?.message || 'unknown error');
     return send(res, status, {
       ok: false,
-      error: status >= 500 ? 'Concordium V2 tag claiming is temporarily unavailable.' : error.message,
+      error: status >= 500 ? 'Concordium V3 tag claiming is temporarily unavailable.' : error.message,
     });
   }
 }

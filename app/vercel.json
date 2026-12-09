@@ -3,11 +3,11 @@
   "outputDirectory": "dist",
   "routes": [
     { "src": "^/api/concordium/link-permit$", "dest": "/api/concordium/link-permit.js" },
-    { "src": "^/api/concordium/v2/claim-permit$", "dest": "/api/concordium/v2/claim-permit.js" },
-    { "src": "^/api/concordium/v3/claim-permit$", "dest": "/api/concordium/v3/claim-permit.js" },
+    { "src": "^/api/concordium/v2/claim-permit$", "dest": "/api/concordium/v2.js?operation=claim-permit" },
+    { "src": "^/api/concordium/v3/claim-permit$", "dest": "/api/concordium/v3.js?operation=claim-permit" },
     { "src": "^/api/concordium/claim-permit$", "dest": "/api/concordium/claim-permit.js" },
-    { "src": "^/api/concordium/v2/claim-confirm$", "dest": "/api/concordium/v2/claim-confirm.js" },
-    { "src": "^/api/concordium/v3/claim-confirm$", "dest": "/api/concordium/v3/claim-confirm.js" },
+    { "src": "^/api/concordium/v2/claim-confirm$", "dest": "/api/concordium/v2.js?operation=claim-confirm" },
+    { "src": "^/api/concordium/v3/claim-confirm$", "dest": "/api/concordium/v3.js?operation=claim-confirm" },
     { "src": "^/api/concordium/claim-confirm$", "dest": "/api/concordium/claim-confirm.js" },
     { "src": "^/api/concordium/sponsored-transaction$", "dest": "/api/concordium/sponsored-transaction.js" },
     { "src": "^/api/concordium/ntag-reward-claim$", "dest": "/api/concordium/ntag-reward-claim.js" },
@@ -29,10 +29,8 @@
     "api/concordium/agent-tag-registration-confirm.js": { "maxDuration": 30 },
     "api/concordium-agent-card.js": { "maxDuration": 15 },
     "api/concordium/agent-ntag-earnings.js": { "maxDuration": 15 },
-    "api/concordium/v2/claim-permit.js": { "maxDuration": 30 },
-    "api/concordium/v2/claim-confirm.js": { "maxDuration": 30 },
-    "api/concordium/v3/claim-permit.js": { "maxDuration": 30 },
-    "api/concordium/v3/claim-confirm.js": { "maxDuration": 30 },
+    "api/concordium/v2.js": { "maxDuration": 30 },
+    "api/concordium/v3.js": { "maxDuration": 30 },
     "api/concordium/id-proof.js": { "maxDuration": 60 }
   }
 }
